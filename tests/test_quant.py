@@ -171,6 +171,15 @@ class EnvelopeUT01(unittest.TestCase):
         self.assertEqual(out["amostra"], 252)
         self.assertNotIn("amostra_pequena", out["avisos"])
 
+    def test_ut01_medias_moveis_curtas_nao_disparam_amostra_pequena(self):
+        a = REF["ativo"]
+        for out in (q.sma(a, 21), q.sma(a, 50), q.ema(a[:30], 21)):
+            self.assertNotIn("amostra_pequena", out["avisos"], out["metodo"])
+        # Métricas estatísticas (< 60 obs) continuam exigindo o aviso
+        curta_a, curta_i = REF["ativo"][:30], REF["indice"][:30]
+        for out in (q.volatilidade_anualizada(curta_a), q.beta(curta_a, curta_i), q.correlacao(curta_a, curta_i)):
+            self.assertIn("amostra_pequena", out["avisos"], out["metodo"])
+
     @requer_jsonschema
     def test_ut01_envelopes_validam_no_schema(self):
         a, i = REF["ativo"], REF["indice"]

@@ -68,10 +68,11 @@ def parse_datetime(valor: Any) -> datetime:
 
 def envelope(motor: str, data_referencia: date | str, metodo: str, unidade: str, amostra: int,
              valor: Any, avisos: Iterable[str] = (), parametros: dict | None = None,
-             leitura_simples: str | None = None) -> dict:
+             leitura_simples: str | None = None, verificar_amostra_pequena: bool = True) -> dict:
     """Monta o envelope do contrato. Aviso de amostra pequena é automático nos motores estatísticos."""
     av = list(dict.fromkeys(avisos))
-    if motor in MOTORES_ESTATISTICOS and amostra <= LIMITE_AMOSTRA_PEQUENA and "amostra_pequena" not in av:
+    if (verificar_amostra_pequena and motor in MOTORES_ESTATISTICOS
+            and amostra <= LIMITE_AMOSTRA_PEQUENA and "amostra_pequena" not in av):
         av.append("amostra_pequena")
     out = {
         "motor": motor,

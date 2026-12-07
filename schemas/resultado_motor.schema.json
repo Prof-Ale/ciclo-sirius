@@ -78,7 +78,17 @@
         "required": [
           "motor",
           "amostra"
-        ]
+        ],
+        "not": {
+          "properties": {
+            "metodo": {
+              "pattern": "^(média móvel|EMA de )"
+            }
+          },
+          "required": [
+            "metodo"
+          ]
+        }
       },
       "then": {
         "properties": {

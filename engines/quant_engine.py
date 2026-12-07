@@ -209,7 +209,8 @@ def sma(serie: Any, n: int, data_corte: Any = None) -> dict:
     val = media(s.valores[-n:])
     return envelope(MOTOR, s.ultima_data, f"média móvel simples de {n} fechamentos", "preço", n,
                     val, s.avisos, {"n": n},
-                    leitura_simples=_leitura_media_movel("média móvel simples (SMA)", n, val, s.valores[-1]))
+                    leitura_simples=_leitura_media_movel("média móvel simples (SMA)", n, val, s.valores[-1]),
+                    verificar_amostra_pequena=False)
 
 
 def _ema_lista(v: list[float], n: int) -> list[float]:
@@ -228,7 +229,8 @@ def ema(serie: Any, n: int, data_corte: Any = None) -> dict:
     val = _ema_lista(s.valores, n)[-1]
     return envelope(MOTOR, s.ultima_data, f"EMA de {n}, semente = média simples inicial", "preço",
                     len(s) - n + 1, val, s.avisos, {"n": n},
-                    leitura_simples=_leitura_media_movel("média móvel exponencial (EMA)", n, val, s.valores[-1]))
+                    leitura_simples=_leitura_media_movel("média móvel exponencial (EMA)", n, val, s.valores[-1]),
+                    verificar_amostra_pequena=False)
 
 
 def rsi_lista(v: list[float], periodo: int = 14) -> list[float]:
