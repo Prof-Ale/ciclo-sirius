@@ -1,0 +1,12 @@
+INSTALAR O CICLO 3.0 (Windows 10 ou 11)
+
+1. Extraia o ZIP inteiro (botao direito > Extrair tudo). Nao rode de dentro do ZIP.
+2. De duplo clique em INSTALAR.bat.
+3. Leia o resumo na tela e digite S para continuar.
+4. Espere terminar. No fim aparece PASSOU ou FALHOU.
+
+Se o Windows mostrar "O Windows protegeu o computador": clique em "Mais informacoes" e depois "Executar assim mesmo".
+Se falhar: mande o arquivo instalacao.log (pasta CICLO no seu usuario) para quem lhe passou o instalador.
+
+O instalador nao pede senha de administrador, nao envia dados seus e nao executa ordens de investimento.
+Ele so prepara o computador (Python, motores e testes). A configuracao das skills no Claude, ChatGPT ou Gemini e feita a parte.

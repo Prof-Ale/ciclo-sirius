@@ -1,0 +1,12 @@
+{
+  "motor": "scenario_engine",
+  "versao": "1.0.0",
+  "data_referencia": "2026-12-06",
+  "metodo": "cenários base/otimista/pessimista/estresse + sensibilidade",
+  "unidade": "conforme a fórmula",
+  "amostra": 24,
+  "valor": {
+    "formula": "a*b"
+  },
+  "avisos": []
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ciclo/cotacao_usuario.schema.json",
+  "title": "Cotação fornecida pelo usuário",
+  "description": "Snapshot de cotação colada pelo usuário. Sem horário, a confiança da leitura é obrigatoriamente rebaixada.",
+  "type": "object",
+  "required": ["ticker", "preco", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "ticker": { "type": "string", "pattern": "^[A-Z]{4}[0-9]{1,2}$" },
+    "preco": { "type": "number", "exclusiveMinimum": 0 },
+    "data": { "type": "string", "format": "date" },
+    "horario": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+    "variacao_dia_pct": { "type": "number" },
+    "abertura": { "type": "number", "exclusiveMinimum": 0 },
+    "maxima": { "type": "number", "exclusiveMinimum": 0 },
+    "minima": { "type": "number", "exclusiveMinimum": 0 },
+    "volume": { "type": "number", "minimum": 0 },
+    "fechamento_anterior": { "type": "number", "exclusiveMinimum": 0 },
+    "fonte_descrita": { "type": "string" },
+    "confianca_leitura": { "enum": ["normal", "rebaixada"] },
+    "conferencia": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["ok", "divergente", "incoerente", "sem_conferencia"] },
+        "fonte_publica": { "type": "string" },
+        "preco_publico": { "type": "number", "exclusiveMinimum": 0 },
+        "diferenca_pct": { "type": "number" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["divergente"] } }, "required": ["status"] },
+          "then": { "required": ["fonte_publica", "preco_publico", "diferenca_pct"] }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "not": { "required": ["horario"] } },
+      "then": { "required": ["confianca_leitura"], "properties": { "confianca_leitura": { "const": "rebaixada" } } }
+    }
+  ]
+}

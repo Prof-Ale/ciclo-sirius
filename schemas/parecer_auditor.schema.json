@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ciclo/parecer_auditor.schema.json",
+  "title": "Parecer do auditor adversarial",
+  "description": "Saída do ciclo-auditor. O ataque A1 (contraevidência) não admite 'NA'. Falha em afirmação essencial impede APROVADO.",
+  "type": "object",
+  "required": ["parecer", "tese_auditada", "ataques", "contraevidencia", "afirmacoes_essenciais_falhas", "faltam", "confianca_recomendada"],
+  "additionalProperties": false,
+  "properties": {
+    "parecer": { "enum": ["APROVADO", "APROVADO_COM_RESSALVAS", "REPROVADO"] },
+    "tese_auditada": { "type": "string", "minLength": 1 },
+    "ataques": {
+      "type": "object",
+      "required": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10"],
+      "additionalProperties": false,
+      "properties": {
+        "A1": { "$ref": "#/$defs/ataque_obrigatorio" },
+        "A2": { "$ref": "#/$defs/ataque" },
+        "A3": { "$ref": "#/$defs/ataque" },
+        "A4": { "$ref": "#/$defs/ataque" },
+        "A5": { "$ref": "#/$defs/ataque" },
+        "A6": { "$ref": "#/$defs/ataque" },
+        "A7": { "$ref": "#/$defs/ataque" },
+        "A8": { "$ref": "#/$defs/ataque" },
+        "A9": { "$ref": "#/$defs/ataque" },
+        "A10": { "$ref": "#/$defs/ataque" }
+      }
+    },
+    "contraevidencia": { "type": "string" },
+    "afirmacoes_essenciais_falhas": { "type": "array", "items": { "type": "string" } },
+    "faltam": { "type": "array", "items": { "type": "string" } },
+    "confianca_recomendada": { "enum": ["alta", "media", "baixa"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "afirmacoes_essenciais_falhas": { "minItems": 1 } }, "required": ["afirmacoes_essenciais_falhas"] },
+      "then": { "properties": { "parecer": { "const": "REPROVADO" } } }
+    },
+    {
+      "if": { "properties": { "ataques": { "properties": { "A1": { "properties": { "resultado": { "const": "FALHOU" } } } } } } },
+      "then": { "properties": { "parecer": { "const": "REPROVADO" } } }
+    }
+  ],
+  "$defs": {
+    "ataque": {
+      "type": "object",
+      "required": ["resultado", "nota"],
+      "additionalProperties": false,
+      "properties": {
+        "resultado": { "enum": ["PASSOU", "FALHOU", "NA"] },
+        "nota": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ataque_obrigatorio": {
+      "type": "object",
+      "required": ["resultado", "nota", "buscas_realizadas"],
+      "additionalProperties": false,
+      "properties": {
+        "resultado": { "enum": ["PASSOU", "FALHOU"] },
+        "nota": { "type": "string", "minLength": 1 },
+        "buscas_realizadas": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

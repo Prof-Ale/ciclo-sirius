@@ -1,0 +1,18 @@
+{
+  "url_zip": "https://github.com/Prof-Ale/ciclo-sirius/archive/refs/heads/main.zip",
+  "instrucoes": "Substitua 'url_zip' pelo link direto do arquivo .zip do seu repositório no GitHub (ex.: https://github.com/usuario/ciclo-sirius/archive/refs/heads/main.zip ou link de um Release). O ATUALIZAR.bat substitui apenas skills/, engines/, schemas/, tools/, evals/ e docs/, preservando intactos bancos *.db, pasta memoria/ e suas fichas.",
+  "pastas_atualizadas": [
+    "skills",
+    "engines",
+    "schemas",
+    "tools",
+    "evals",
+    "docs"
+  ],
+  "preservar": [
+    "*.db",
+    "memoria",
+    "fichas",
+    "config_atualizacao.json"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "motor": "quant_engine",
+  "versao": "0.1.0",
+  "data_referencia": "2026-12-05",
+  "metodo": "volatilidade anualizada, retornos log, 252 pregões",
+  "parametros": {
+    "janela": 252
+  },
+  "unidade": "% a.a.",
+  "amostra": 252,
+  "valor": 28.4,
+  "avisos": []
+}

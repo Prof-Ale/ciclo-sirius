@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ciclo/ficha_v3.schema.json",
+  "title": "Ficha de acompanhamento CICLO 3.0",
+  "description": "Contrato da ficha. Codifica regras de segurança: CONCLUSIVO exige parecer do auditor favorável, preço com horário e afirmações essenciais com selo alta/media; selo alta exige fonte primária e independência; hipótese não sustenta afirmação essencial.",
+  "type": "object",
+  "required": [
+    "versao_ciclo", "ativo", "data_analise", "modo", "nivel_autonomia", "estado",
+    "confianca", "preco_referencia", "tese", "afirmacoes", "previsoes", "catalisadores",
+    "riscos", "invalidacao", "lacunas", "parecer_auditor", "rastro", "historico"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "versao_ciclo": { "type": "string", "pattern": "^3\\.\\d+\\.\\d+$" },
+    "ativo": {
+      "type": "object",
+      "required": ["nome", "ticker", "tipo"],
+      "additionalProperties": false,
+      "properties": {
+        "nome": { "type": "string", "minLength": 1 },
+        "ticker": { "type": "string", "pattern": "^[A-Z]{4}[0-9]{1,2}$" },
+        "tipo": { "enum": ["acao", "fii", "etf", "bdr", "outro"] }
+      }
+    },
+    "data_analise": { "type": "string", "format": "date" },
+    "modo": { "enum": ["completo", "radar", "revisao", "acompanhamento_dia", "monitoramento", "pos_mortem"] },
+    "nivel_autonomia": { "enum": ["N1", "N2", "N3", "N4"] },
+    "estado": { "enum": ["CONCLUSIVO", "PROVISORIO", "INSUFICIENTE"] },
+    "confianca": { "enum": ["alta", "media", "baixa"] },
+    "preco_referencia": {
+      "type": "object",
+      "required": ["valor", "data", "fonte", "fornecido_pelo_usuario"],
+      "additionalProperties": false,
+      "properties": {
+        "valor": { "type": "number", "exclusiveMinimum": 0 },
+        "data": { "type": "string", "format": "date" },
+        "horario": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "fonte": { "type": "string", "minLength": 1 },
+        "fornecido_pelo_usuario": { "type": "boolean" }
+      }
+    },
+    "tese": {
+      "type": "object",
+      "required": ["texto", "horizonte"],
+      "additionalProperties": false,
+      "properties": {
+        "texto": { "type": "string", "minLength": 1 },
+        "horizonte": { "enum": ["curto", "medio", "longo"] }
+      }
+    },
+    "afirmacoes": { "type": "array", "items": { "$ref": "#/$defs/afirmacao" } },
+    "previsoes": { "type": "array", "items": { "$ref": "#/$defs/previsao" } },
+    "catalisadores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["descricao", "probabilidade"],
+        "additionalProperties": false,
+        "properties": {
+          "descricao": { "type": "string", "minLength": 1 },
+          "data_estimada": { "type": "string", "format": "date" },
+          "probabilidade": { "enum": ["baixa", "media", "alta"] }
+        }
+      }
+    },
+    "riscos": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "invalidacao": { "type": "string", "minLength": 1 },
+    "contradicoes_abertas": { "type": "array", "items": { "type": "string" } },
+    "lacunas": { "type": "array", "items": { "type": "string" } },
+    "parecer_auditor": {
+      "type": "object",
+      "required": ["parecer"],
+      "properties": {
+        "parecer": { "enum": ["APROVADO", "APROVADO_COM_RESSALVAS", "REPROVADO", "AUSENTE"] }
+      }
+    },
+    "rastro": {
+      "type": "object",
+      "required": ["buscas_usadas", "orcamento_buscas", "motores"],
+      "additionalProperties": false,
+      "properties": {
+        "buscas_usadas": { "type": "integer", "minimum": 0 },
+        "orcamento_buscas": { "type": "integer", "minimum": 0 },
+        "motores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["motor", "versao"],
+            "properties": { "motor": { "type": "string" }, "versao": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "proxima_revisao": { "type": "string", "format": "date" },
+    "historico": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["data", "resumo"],
+        "properties": { "data": { "type": "string", "format": "date" }, "resumo": { "type": "string" } }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "estado": { "const": "CONCLUSIVO" } }, "required": ["estado"] },
+      "then": {
+        "properties": {
+          "parecer_auditor": {
+            "properties": { "parecer": { "enum": ["APROVADO", "APROVADO_COM_RESSALVAS"] } }
+          },
+          "preco_referencia": { "required": ["horario"] },
+          "lacunas": { "maxItems": 0 },
+          "afirmacoes": {
+            "items": {
+              "if": { "properties": { "tipo": { "const": "essencial" } }, "required": ["tipo"] },
+              "then": {
+                "properties": {
+                  "selo": { "enum": ["alta", "media"] },
+                  "calculo_verificado": { "const": true }
+                },
+                "required": ["calculo_verificado"]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "afirmacao": {
+      "type": "object",
+      "required": ["id", "tipo", "texto", "rotulo", "selo", "fontes", "notas"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^C[0-9]+$" },
+        "tipo": { "enum": ["essencial", "sustentacao", "contexto", "hipotese"] },
+        "texto": { "type": "string", "minLength": 1 },
+        "rotulo": { "enum": ["fato", "interpretacao", "hipotese"] },
+        "selo": { "enum": ["alta", "media", "baixa", "sem_dado_confiavel"] },
+        "fontes": { "type": "array", "items": { "type": "string" } },
+        "calculo_verificado": { "type": "boolean" },
+        "notas": {
+          "type": "object",
+          "required": ["autoridade", "independencia", "atualidade", "relevancia", "consistencia", "contraditorio"],
+          "additionalProperties": false,
+          "properties": {
+            "autoridade": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "independencia": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "atualidade": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "relevancia": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "consistencia": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "contraditorio": { "type": "integer", "minimum": 0, "maximum": 3 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "selo": { "const": "alta" } }, "required": ["selo"] },
+          "then": {
+            "properties": {
+              "notas": {
+                "properties": {
+                  "autoridade": { "const": 3 },
+                  "independencia": { "minimum": 2 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "tipo": { "const": "essencial" } }, "required": ["tipo"] },
+          "then": { "properties": { "rotulo": { "enum": ["fato", "interpretacao"] } } }
+        }
+      ]
+    },
+    "previsao": {
+      "type": "object",
+      "required": ["id", "afirmacao", "metrica", "criterio", "data_verificacao", "confianca_prevista"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^P[0-9]+$" },
+        "afirmacao": { "type": "string", "minLength": 1 },
+        "metrica": { "type": "string", "minLength": 1 },
+        "criterio": { "type": "string", "minLength": 1 },
+        "data_verificacao": { "type": "string", "format": "date" },
+        "confianca_prevista": { "enum": ["alta", "media", "baixa"] },
+        "resultado": { "enum": ["confirmada", "refutada", "parcial", "inconclusiva"] },
+        "resultado_fonte": { "type": "string" }
+      }
+    }
+  }
+}

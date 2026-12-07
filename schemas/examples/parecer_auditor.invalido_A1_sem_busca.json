@@ -1,0 +1,50 @@
+{
+  "parecer": "APROVADO_COM_RESSALVAS",
+  "tese_auditada": "Exemplo fictício",
+  "ataques": {
+    "A1": {
+      "resultado": "PASSOU",
+      "nota": "x"
+    },
+    "A2": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    },
+    "A3": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    },
+    "A4": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    },
+    "A5": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    },
+    "A6": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    },
+    "A7": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    },
+    "A8": {
+      "resultado": "NA",
+      "nota": "exemplo"
+    },
+    "A9": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    },
+    "A10": {
+      "resultado": "PASSOU",
+      "nota": "exemplo"
+    }
+  },
+  "contraevidencia": "exemplo",
+  "afirmacoes_essenciais_falhas": [],
+  "faltam": [],
+  "confianca_recomendada": "media"
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ciclo/evidencia.schema.json",
+  "title": "Registro de evidência/fonte",
+  "description": "Cada fonte consultada. Fontes com o mesmo grupo_origem contam como uma só (independência).",
+  "type": "object",
+  "required": ["id", "tipo_fonte", "origem", "publicado_em", "capturado_em", "grupo_origem"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^S[0-9]+$" },
+    "tipo_fonte": { "enum": ["primaria", "empresa", "imprensa_especializada", "imprensa", "analista", "usuario", "opiniao"] },
+    "origem": { "type": "string", "minLength": 1 },
+    "titulo": { "type": "string" },
+    "publicado_em": { "type": "string", "format": "date" },
+    "capturado_em": { "type": "string", "format": "date-time" },
+    "periodo_referencia": { "type": "string" },
+    "unidade": { "type": "string" },
+    "metodologia": { "type": "string" },
+    "revisao": { "type": "string" },
+    "grupo_origem": { "type": "string", "minLength": 1 },
+    "encontrado": { "type": "boolean", "default": true }
+  }
+}

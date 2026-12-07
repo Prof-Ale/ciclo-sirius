@@ -1,0 +1,156 @@
+"""Testes do relatório visual HTML autocontido, CLI --html, COMECE_AQUI.md e preservação do atualizador."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+from engines import quant_engine, report_engine
+from engines.cli import main
+from tests.helpers import ROOT, carregar
+from tests.test_conectores import BCB_OK, RSS_FIXTURE_A, yahoo_fixture
+
+FICHA = carregar("schemas/examples/ficha_v3.valido.json")
+PARECER = carregar("schemas/examples/parecer_auditor.valido.json")
+
+
+class RelatorioHtml(unittest.TestCase):
+    def test_renderizar_html_de_ficha_com_parecer_e_autocontido(self):
+        doc = report_engine.renderizar_html({"ficha": FICHA, "parecer": PARECER, "estado_final": "CONCLUSIVO"})
+        self.assertIn("<!DOCTYPE html>", doc)
+        self.assertNotIn("<script src=", doc)
+        self.assertNotIn("<link rel=\"stylesheet\" href=", doc)
+        self.assertIn("Estado: CONCLUSIVO", doc)
+        self.assertIn("Traduzir Economês (Modo Simples / Modo Técnico)", doc)
+        self.assertIn("Copiar resumo para o Gemini", doc)
+        self.assertIn("navigator.clipboard.writeText", doc)
+        self.assertIn("Dicionário Rápido do Relatório", doc)
+        for i in range(1, 11):
+            self.assertIn(f"<strong>A{i}</strong>", doc)
+
+    def test_renderizar_html_de_pipeline_exibe_leitura_simples(self):
+        serie = [(f"2026-01-{d:02d}", 10.0 + d * 0.2) for d in range(2, 28)]
+        bundle = {
+            "pipeline": "ciclo_sirius_3.1",
+            "modo": "completo",
+            "capturado_em": "2026-12-07T14:00:00+00:00",
+            "ativo": {
+                "ticker": "MGLU3",
+                "ultima_cotacao": {"preco": 9.09, "data": "2026-12-07", "horario": "13:18:01", "fonte": "Yahoo Finance"},
+            },
+            "quant": {
+                "volatilidade_anualizada": quant_engine.volatilidade_anualizada(serie),
+                "rsi_14": quant_engine.rsi(serie, 14),
+            },
+            "macro_bcb": {"selic": {"unidade": "% a.a.", "ultimo": {"data": "2026-12-07", "valor": 13.75}}},
+            "noticias": {"itens": []},
+        }
+        doc = report_engine.renderizar_html(bundle)
+        self.assertIn("MGLU3", doc)
+        self.assertIn("R$ 9.09", doc)
+        self.assertIn("Em português simples:", doc)
+        self.assertIn("Volatilidade anualizada de", doc)
+        self.assertIn("RSI(14) em", doc)
+
+    def test_cli_flag_html_em_relatorio_e_pipeline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ficha_path = str(ROOT / "schemas/examples/ficha_v3.valido.json")
+            parecer_path = str(ROOT / "schemas/examples/parecer_auditor.valido.json")
+            html_rel = os.path.join(tmp, "relatorio.html")
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                cod = main(["relatorio", ficha_path, "--parecer", parecer_path, "--html", html_rel])
+            self.assertEqual(cod, 0, buf.getvalue())
+            self.assertEqual(json.loads(buf.getvalue())["html"], html_rel)
+            with open(html_rel, encoding="utf-8") as f:
+                conteudo = f.read()
+            self.assertIn("Estado: CONCLUSIVO", conteudo)
+            self.assertIn("<strong>A10</strong>", conteudo)
+
+            # Pipeline com --html offline
+            agora = datetime(2026, 12, 6, 15, 0, tzinfo=timezone.utc)
+            feeds_arq = os.path.join(tmp, "feeds.json")
+            with open(feeds_arq, "w", encoding="utf-8") as f:
+                json.dump([{"nome": "Portal A", "url": "https://portala.com.br/feed", "tipo_fonte": "imprensa_especializada"}], f)
+            html_pipe = os.path.join(tmp, "pipeline.html")
+
+            def fake_b3(url):
+                if "%5EBVSP" in url:
+                    return yahoo_fixture("^BVSP", n_pregoes=260, preco_base=125000.0).encode("utf-8")
+                return yahoo_fixture("MGLU3.SA", n_pregoes=260, preco_base=10.0).encode("utf-8")
+
+            buf2 = io.StringIO()
+            with mock.patch("engines.connectors.b3_cotacoes.fetch_http", side_effect=fake_b3), \
+                 mock.patch("engines.connectors.bcb_sgs.fetch_http", return_value=BCB_OK.encode("utf-8")), \
+                 mock.patch("engines.connectors.noticias_feed.fetch_http", return_value=RSS_FIXTURE_A.encode("utf-8")), \
+                 mock.patch("engines.cli.datetime") as mock_dt:
+                mock_dt.now.return_value = agora
+                with contextlib.redirect_stdout(buf2):
+                    cod2 = main(["pipeline", "--modo", "completo", "--ativo", "MGLU3", "--pregoes", "252",
+                                 "--corte", "2026-12-06T15:00:00+00:00", "--feeds", feeds_arq, "--html", html_pipe])
+            self.assertEqual(cod2, 0, buf2.getvalue())
+            self.assertEqual(json.loads(buf2.getvalue())["html"], html_pipe)
+            with open(html_pipe, encoding="utf-8") as f:
+                conteudo_p = f.read()
+            self.assertIn("MGLU3", conteudo_p)
+            self.assertIn("Traduzir Economês (Modo Simples / Modo Técnico)", conteudo_p)
+
+
+class AtualizadorEGuia(unittest.TestCase):
+    def test_comece_aqui_e_config_atualizacao_existem_e_sao_validos(self):
+        guia = (ROOT / "COMECE_AQUI.md").read_text(encoding="utf-8")
+        for trecho in ("Passo 1", "Passo 2", "Passo 3", "Passo 4", "CONCLUSIVO", "PROVISÓRIO", "INSUFICIENTE", "ATUALIZAR.bat"):
+            self.assertIn(trecho, guia)
+        cfg = json.loads((ROOT / "config_atualizacao.json").read_text(encoding="utf-8"))
+        self.assertIn("url_zip", cfg)
+        self.assertEqual(set(cfg["pastas_atualizadas"]), {"skills", "engines", "schemas", "tools", "evals", "docs"})
+        self.assertTrue((ROOT / "ATUALIZAR.bat").exists())
+        self.assertTrue((ROOT / "atualizar.ps1").exists())
+
+    @unittest.skipUnless(sys.platform == "win32" and shutil.which("powershell"), "Teste específico de PowerShell no Windows")
+    def test_atualizar_ps1_substitui_pastas_e_preserva_db_memoria_e_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            destino = Path(tmp) / "instalacao"
+            destino.mkdir()
+            # Estado anterior do usuário
+            (destino / "engines").mkdir()
+            (destino / "engines" / "versao.txt").write_text("antiga", encoding="utf-8")
+            (destino / "ciclo_memoria.db").write_bytes(b"SQLITE_DADOS_USUARIO")
+            (destino / "memoria").mkdir()
+            (destino / "memoria" / "minha_ficha.json").write_text('{"ticker": "PETR4"}', encoding="utf-8")
+            (destino / "config_atualizacao.json").write_text('{"url_zip": "https://exemplo/meu.zip"}', encoding="utf-8")
+
+            # ZIP simulando download do GitHub (com subpasta raiz ciclo-main/)
+            zip_path = Path(tmp) / "release.zip"
+            with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("ciclo-main/engines/versao.txt", "nova-3.1")
+                zf.writestr("ciclo-main/skills/skill_nova.md", "ok")
+                zf.writestr("ciclo-main/docs/doc_novo.md", "ok")
+
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(ROOT / "atualizar.ps1"),
+                 "-OrigemZip", str(zip_path), "-PastaDestino", str(destino)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            # Pastas do sistema atualizadas
+            self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-3.1")
+            self.assertEqual((destino / "skills" / "skill_nova.md").read_text(encoding="utf-8"), "ok")
+            # Dados locais do usuário preservados intactos
+            self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"SQLITE_DADOS_USUARIO")
+            self.assertEqual((destino / "memoria" / "minha_ficha.json").read_text(encoding="utf-8"), '{"ticker": "PETR4"}')
+            self.assertIn("https://exemplo/meu.zip", (destino / "config_atualizacao.json").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

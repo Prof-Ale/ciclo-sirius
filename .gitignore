@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+memoria/
+fichas/
+*.zip
+relatorio_*.html
+bundle_*.json
+instalacao.log

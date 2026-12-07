@@ -1,0 +1,107 @@
+{
+  "versao_ciclo": "3.0.0",
+  "ativo": {
+    "nome": "EMPRESA EXEMPLO S.A. (fictícia)",
+    "ticker": "TEST3",
+    "tipo": "acao"
+  },
+  "data_analise": "2026-12-06",
+  "modo": "completo",
+  "nivel_autonomia": "N3",
+  "estado": "CONCLUSIVO",
+  "confianca": "media",
+  "preco_referencia": {
+    "valor": 10.0,
+    "data": "2026-12-05",
+    "horario": "17:00",
+    "fonte": "exemplo fictício",
+    "fornecido_pelo_usuario": false
+  },
+  "tese": {
+    "texto": "Exemplo fictício de tese para teste de contrato.",
+    "horizonte": "medio"
+  },
+  "afirmacoes": [
+    {
+      "id": "C1",
+      "tipo": "essencial",
+      "texto": "Afirmação essencial de exemplo.",
+      "rotulo": "hipotese",
+      "selo": "alta",
+      "fontes": [
+        "S1",
+        "S2"
+      ],
+      "calculo_verificado": true,
+      "notas": {
+        "autoridade": 3,
+        "independencia": 2,
+        "atualidade": 3,
+        "relevancia": 3,
+        "consistencia": 2,
+        "contraditorio": 2
+      }
+    },
+    {
+      "id": "C2",
+      "tipo": "sustentacao",
+      "texto": "Afirmação de sustentação de exemplo.",
+      "rotulo": "interpretacao",
+      "selo": "media",
+      "fontes": [
+        "S2"
+      ],
+      "notas": {
+        "autoridade": 2,
+        "independencia": 1,
+        "atualidade": 2,
+        "relevancia": 2,
+        "consistencia": 2,
+        "contraditorio": 1
+      }
+    }
+  ],
+  "previsoes": [
+    {
+      "id": "P1",
+      "afirmacao": "Exemplo: receita do próximo trimestre maior que a do mesmo trimestre do ano anterior",
+      "metrica": "receita líquida",
+      "criterio": "release da companhia",
+      "data_verificacao": "2027-03-31",
+      "confianca_prevista": "media"
+    }
+  ],
+  "catalisadores": [
+    {
+      "descricao": "Divulgação de resultado (exemplo)",
+      "data_estimada": "2027-03-20",
+      "probabilidade": "alta"
+    }
+  ],
+  "riscos": [
+    "Risco de exemplo"
+  ],
+  "invalidacao": "Exemplo: margem abaixo de X por dois trimestres seguidos.",
+  "contradicoes_abertas": [],
+  "lacunas": [],
+  "parecer_auditor": {
+    "parecer": "APROVADO_COM_RESSALVAS"
+  },
+  "rastro": {
+    "buscas_usadas": 18,
+    "orcamento_buscas": 30,
+    "motores": [
+      {
+        "motor": "quant_engine",
+        "versao": "0.1.0"
+      }
+    ]
+  },
+  "proxima_revisao": "2027-03-25",
+  "historico": [
+    {
+      "data": "2026-12-06",
+      "resumo": "Criação (exemplo)"
+    }
+  ]
+}

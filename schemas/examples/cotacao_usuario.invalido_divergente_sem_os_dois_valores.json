@@ -1,0 +1,13 @@
+{
+  "ticker": "TEST3",
+  "preco": 10.05,
+  "data": "2026-12-05",
+  "horario": "11:30",
+  "maxima": 10.2,
+  "minima": 9.9,
+  "fonte_descrita": "exemplo",
+  "conferencia": {
+    "status": "divergente",
+    "fonte_publica": "exemplo"
+  }
+}

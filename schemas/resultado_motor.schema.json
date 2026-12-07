@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ciclo/resultado_motor.schema.json",
+  "title": "Envelope de resultado de motor",
+  "description": "Todo resultado de motor (quant, causal, scenario, source_validator, audit, memory) traz metadados que permitem reproduzir e auditar o número. Nos motores estatísticos (quant_engine, causal_engine), amostra <= 59 exige o aviso amostra_pequena.",
+  "type": "object",
+  "required": [
+    "motor",
+    "versao",
+    "data_referencia",
+    "metodo",
+    "unidade",
+    "amostra",
+    "valor",
+    "avisos"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "motor": {
+      "enum": [
+        "quant_engine",
+        "causal_engine",
+        "scenario_engine",
+        "source_validator",
+        "audit_engine",
+        "memory_engine"
+      ]
+    },
+    "versao": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "data_referencia": {
+      "type": "string",
+      "format": "date"
+    },
+    "metodo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parametros": {
+      "type": "object"
+    },
+    "unidade": {
+      "type": "string",
+      "minLength": 1
+    },
+    "amostra": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "valor": {},
+    "leitura_simples": {
+      "type": "string",
+      "minLength": 1
+    },
+    "avisos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "motor": {
+            "enum": [
+              "quant_engine",
+              "causal_engine"
+            ]
+          },
+          "amostra": {
+            "maximum": 59
+          }
+        },
+        "required": [
+          "motor",
+          "amostra"
+        ]
+      },
+      "then": {
+        "properties": {
+          "avisos": {
+            "contains": {
+              "const": "amostra_pequena"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
