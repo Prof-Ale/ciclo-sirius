@@ -3,7 +3,7 @@ import copy
 import unittest
 
 from engines import audit_engine as au
-from tests.helpers import TEM_JSONSCHEMA, carregar, requer_jsonschema, validar_schema
+from tests.helpers import ROOT, TEM_JSONSCHEMA, carregar, requer_jsonschema, validar_schema
 
 FICHA = carregar("schemas/examples/ficha_v3.valido.json")
 COT = carregar("schemas/examples/cotacao_usuario.valido.json")
@@ -81,6 +81,25 @@ class AuditoriaFicha(unittest.TestCase):
     @requer_jsonschema
     def test_ut04_envelope_valida_no_schema(self):
         self.assertEqual(validar_schema(au.auditar_ficha(FICHA), "schemas/resultado_motor.schema.json"), [])
+
+    def test_ut04_metrica_proibida_por_classe_de_ativo_gera_f21(self):
+        casos = [
+            ("banco", "O banco apresenta Dívida Líquida/EBITDA de 2,1x."),
+            ("fii", "O fundo imobiliário negocia a EV/EBITDA de 8x."),
+            ("etf", "O ETF de índice tem vacância física de 4%."),
+        ]
+        for tipo, texto in casos:
+            f = copy.deepcopy(FICHA)
+            f["ativo"]["tipo"] = tipo
+            f["tese"]["texto"] = texto
+            r = au.auditar_ficha(f)
+            self.assertIn("F21", codigos(r, "erro"), f"{tipo}: {texto}")
+            self.assertFalse(r["valor"]["consistente"], tipo)
+
+        # Os 5 guias especialistas existem em skills/ciclo-core/references/especialistas/
+        esp_dir = ROOT / "skills/ciclo-core/references/especialistas"
+        for nome in ("bancos-seguradoras.md", "varejo-consumo.md", "commodities-estatais.md", "fiis.md", "etfs-bdrs.md"):
+            self.assertTrue((esp_dir / nome).is_file(), nome)
 
 
 class AuditoriaCotacao(unittest.TestCase):

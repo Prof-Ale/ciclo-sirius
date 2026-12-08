@@ -23,7 +23,8 @@
         "scenario_engine",
         "source_validator",
         "audit_engine",
-        "memory_engine"
+        "memory_engine",
+        "fundamental_engine"
       ]
     },
     "versao": {

@@ -14,6 +14,7 @@ from .common import FichaInvalida, envelope, json_seguro, parse_data
 MOTOR = "memory_engine"
 PROIBIDAS = {"senha", "password", "token", "api_key", "apikey", "secret", "chave_api", "cpf"}
 RESULTADOS = {"confirmada", "refutada", "parcial", "inconclusiva"}
+DESFECHOS_PM = {"CONFIRMADA", "INVALIDADA", "EM_ANDAMENTO", "INCONCLUSIVA"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fichas(
@@ -29,8 +30,14 @@ CREATE TABLE IF NOT EXISTS propostas(
 CREATE TABLE IF NOT EXISTS decisoes(
   id INTEGER PRIMARY KEY AUTOINCREMENT, proposta_id INTEGER NOT NULL, aprovada INTEGER NOT NULL,
   por TEXT NOT NULL, decidida_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS post_mortems(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ficha_id INTEGER NOT NULL, ticker TEXT NOT NULL,
+  versao_ficha INTEGER NOT NULL, data_ficha TEXT NOT NULL, data_avaliacao TEXT NOT NULL,
+  desfecho TEXT NOT NULL, preco_inicial REAL NOT NULL, preco_final REAL NOT NULL,
+  variacao_pct REAL NOT NULL, drawdown_pos_pct REAL NOT NULL, resumo_json TEXT NOT NULL,
+  registrado_em TEXT NOT NULL);
 """
-for _t in ("fichas", "resultados_previsao", "propostas", "decisoes"):
+for _t in ("fichas", "resultados_previsao", "propostas", "decisoes", "post_mortems"):
     SCHEMA += (f"CREATE TRIGGER IF NOT EXISTS {_t}_no_update BEFORE UPDATE ON {_t} "
                f"BEGIN SELECT RAISE(ABORT,'registros são imutáveis: grave uma nova versão'); END;\n"
                f"CREATE TRIGGER IF NOT EXISTS {_t}_no_delete BEFORE DELETE ON {_t} "
@@ -95,6 +102,209 @@ class Memoria:
                 "ficha": json.loads(r[5]), "sha256": r[6], "gravado_em": r[7]}
 
     _COLS = "ticker,versao,data_analise,estado,confianca,json,sha256,gravado_em"
+
+    def por_id(self, ficha_id: int) -> dict | None:
+        r = self.con.execute(f"SELECT id,{self._COLS} FROM fichas WHERE id=?", (int(ficha_id),)).fetchone()
+        if not r:
+            return None
+        out = self._linha(r[1:])
+        out["id"] = r[0]
+        return out
+
+    def listar_fichas(self, limite: int = 50) -> list[dict]:
+        rs = self.con.execute(
+            f"SELECT id,{self._COLS} FROM fichas ORDER BY id DESC LIMIT ?", (int(limite),)
+        ).fetchall()
+        out = []
+        for r in rs:
+            d = self._linha(r[1:])
+            out.append({
+                "id": r[0],
+                "ticker": d["ticker"],
+                "versao": d["versao"],
+                "data_analise": d["data_analise"],
+                "estado": d["estado"],
+                "confianca": d["confianca"],
+                "preco_referencia": (d["ficha"].get("preco_referencia") or {}).get("valor"),
+                "tese": (d["ficha"].get("tese") or {}).get("texto", ""),
+                "gravado_em": d["gravado_em"],
+            })
+        return out
+
+    def listar_post_mortems(self, ticker: str | None = None) -> list[dict]:
+        if ticker:
+            rs = self.con.execute(
+                "SELECT id,ficha_id,ticker,versao_ficha,data_ficha,data_avaliacao,desfecho,"
+                "preco_inicial,preco_final,variacao_pct,drawdown_pos_pct,resumo_json,registrado_em "
+                "FROM post_mortems WHERE ticker=? ORDER BY id DESC", (ticker.upper(),)
+            ).fetchall()
+        else:
+            rs = self.con.execute(
+                "SELECT id,ficha_id,ticker,versao_ficha,data_ficha,data_avaliacao,desfecho,"
+                "preco_inicial,preco_final,variacao_pct,drawdown_pos_pct,resumo_json,registrado_em "
+                "FROM post_mortems ORDER BY id DESC"
+            ).fetchall()
+        return [{
+            "id": r[0], "ficha_id": r[1], "ticker": r[2], "versao_ficha": r[3],
+            "data_ficha": r[4], "data_avaliacao": r[5], "desfecho": r[6],
+            "preco_inicial": r[7], "preco_final": r[8], "variacao_pct": r[9],
+            "drawdown_pos_pct": r[10], "resumo": json.loads(r[11]), "registrado_em": r[12],
+        } for r in rs]
+
+    def avaliar_post_mortem(
+        self,
+        *,
+        ficha_id: int | None = None,
+        ticker: str | None = None,
+        serie_cotacoes: list[dict] | None = None,
+        fetch_b3=None,
+        desfecho_forcado: str | None = None,
+        motivo_desfecho: str | None = None,
+        pregoes: int = 252,
+    ) -> dict:
+        """Avalia uma ficha salva sem viés retrospectivo usando cotações posteriores à data da ficha."""
+        from . import quant_engine
+        from .connectors import b3_cotacoes
+
+        if ficha_id is not None:
+            reg = self.por_id(ficha_id)
+        elif ticker:
+            r = self.con.execute(
+                f"SELECT id,{self._COLS} FROM fichas WHERE UPPER(ticker)=UPPER(?) ORDER BY versao DESC LIMIT 1",
+                (ticker.strip(),),
+            ).fetchone()
+            if r:
+                reg = self._linha(r[1:])
+                reg["id"] = r[0]
+            else:
+                reg = None
+        else:
+            raise FichaInvalida("informe ficha_id ou ticker para avaliar pós-mortem")
+
+        if not reg:
+            raise FichaInvalida("ficha não encontrada na memória local")
+
+        ficha = reg["ficha"]
+        tk = reg["ticker"]
+        data_ficha = parse_data(reg["data_analise"]).isoformat()
+        pr = ficha.get("preco_referencia") or {}
+        preco_ref = float(pr["valor"]) if isinstance(pr.get("valor"), (int, float)) and pr["valor"] > 0 else None
+
+        if serie_cotacoes is None:
+            b3_res = b3_cotacoes.serie_historica(tk, pregoes, fetch=fetch_b3)
+            serie_bruta = b3_res["serie"]
+            fonte_cot = b3_res["ultima_cotacao"]["fonte"]
+        else:
+            serie_bruta = serie_cotacoes
+            fonte_cot = "série fornecida"
+
+        # Apenas observações na data da ficha ou posteriores (sem viés retrospectivo)
+        pos = []
+        for item in serie_bruta:
+            if isinstance(item, dict):
+                d_iso = parse_data(item["data"]).isoformat()
+                v = float(item.get("fechamento", item.get("valor")))
+            else:
+                d_iso = parse_data(item[0]).isoformat()
+                v = float(item[1])
+            if d_iso >= data_ficha:
+                pos.append((d_iso, v))
+        pos.sort(key=lambda x: x[0])
+
+        if preco_ref is None:
+            if not pos:
+                raise FichaInvalida("sem preço de referência na ficha e sem cotações posteriores")
+            preco_ref = pos[0][1]
+
+        if not pos:
+            data_aval = data_ficha
+            preco_final = preco_ref
+            variacao_pct = 0.0
+            max_p, max_d = preco_ref, data_ficha
+            min_p, min_d = preco_ref, data_ficha
+            dd_pct, dd_pico, dd_vale = 0.0, data_ficha, data_ficha
+            pregoes_pos = 0
+        else:
+            data_aval = pos[-1][0]
+            preco_final = pos[-1][1]
+            variacao_pct = (preco_final / preco_ref - 1.0) * 100.0
+            max_d, max_p = max(pos, key=lambda x: x[1])
+            min_d, min_p = min(pos, key=lambda x: x[1])
+            pregoes_pos = len(pos)
+            serie_dd = pos if pos[0][0] == data_ficha else [(data_ficha, preco_ref)] + pos
+            if len(serie_dd) >= 2:
+                dd_val = quant_engine.drawdown_maximo(serie_dd)["valor"]
+                dd_pct, dd_pico, dd_vale = dd_val["drawdown_pct"], dd_val["pico"], dd_val["vale"]
+            else:
+                dd_pct, dd_pico, dd_vale = 0.0, data_ficha, data_ficha
+
+        # Determinação transparente do desfecho (nunca reescreve a ficha original)
+        previsoes = ficha.get("previsoes") or []
+        prazos_vencidos = [p for p in previsoes if parse_data(p["data_verificacao"]).isoformat() <= data_aval]
+        if desfecho_forcado:
+            desfecho = desfecho_forcado.upper()
+            if desfecho not in DESFECHOS_PM:
+                raise FichaInvalida(f"desfecho inválido: {desfecho_forcado}")
+            motivo = motivo_desfecho or "desfecho registrado explicitamente na auditoria"
+        elif pregoes_pos <= 1:
+            desfecho = "EM_ANDAMENTO"
+            motivo = "ainda não há pregões posteriores suficientes desde a data da ficha"
+        elif dd_pct <= -30.0 and variacao_pct <= -20.0:
+            desfecho = "INVALIDADA"
+            motivo = f"queda severa pós-ficha (variação {variacao_pct:.1f}%, drawdown {dd_pct:.1f}%), sinalizando revisão/invalidação da tese"
+        elif previsoes and not prazos_vencidos:
+            desfecho = "EM_ANDAMENTO"
+            motivo = "nenhuma previsão testável da ficha atingiu ainda sua data de verificação"
+        elif prazos_vencidos:
+            desfecho = "INCONCLUSIVA"
+            motivo = "prazo de previsão atingido; variação de preço sozinha não valida processo — confirmar métricas operacionais em balanço"
+        else:
+            desfecho = "EM_ANDAMENTO"
+            motivo = "ficha em acompanhamento; registrar resultado objetivo das previsões para concluir"
+
+        comparativo = {
+            "ficha_id": reg["id"],
+            "ticker": tk,
+            "versao_ficha": reg["versao"],
+            "previsto": {
+                "data_analise": data_ficha,
+                "estado_original": reg["estado"],
+                "confianca_original": reg["confianca"],
+                "preco_referencia": preco_ref,
+                "tese": (ficha.get("tese") or {}).get("texto", ""),
+                "horizonte": (ficha.get("tese") or {}).get("horizonte", ""),
+                "invalidacao": ficha.get("invalidacao", ""),
+                "previsoes": previsoes,
+            },
+            "realizado": {
+                "data_avaliacao": data_aval,
+                "pregoes_posteriores": pregoes_pos,
+                "preco_final": preco_final,
+                "variacao_acumulada_pct": round(variacao_pct, 4),
+                "maxima_periodo": {"valor": max_p, "data": max_d},
+                "minima_periodo": {"valor": min_p, "data": min_d},
+                "drawdown_posterior": {"drawdown_pct": round(dd_pct, 4), "pico": dd_pico, "vale": dd_vale},
+                "fonte_cotacoes": fonte_cot,
+            },
+            "desfecho": desfecho,
+            "motivo": motivo,
+            "aviso_metodologico": (
+                "Avaliação feita estritamente com o que a ficha registrava na data original (sem viés retrospectivo). "
+                "Variação de preço isolada não valida nem invalida a qualidade do processo de análise."
+            ),
+        }
+
+        corpo_pm = json.dumps(json_seguro(comparativo), ensure_ascii=False, sort_keys=True)
+        with self.con:
+            cur = self.con.execute(
+                "INSERT INTO post_mortems(ficha_id,ticker,versao_ficha,data_ficha,data_avaliacao,desfecho,"
+                "preco_inicial,preco_final,variacao_pct,drawdown_pos_pct,resumo_json,registrado_em) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (reg["id"], tk, reg["versao"], data_ficha, data_aval, desfecho,
+                 preco_ref, preco_final, variacao_pct, dd_pct, corpo_pm, self._agora()),
+            )
+        comparativo["post_mortem_id"] = cur.lastrowid
+        return comparativo
 
     def ultima(self, ticker: str) -> dict | None:
         r = self.con.execute(f"SELECT {self._COLS} FROM fichas WHERE ticker=? ORDER BY versao DESC LIMIT 1",

@@ -12,7 +12,7 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $Raiz = if ($PastaDestino) { $PastaDestino } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $ConfigPath = Join-Path $Raiz 'config_atualizacao.json'
 $PastasAlvo = @('skills', 'engines', 'schemas', 'tools', 'evals', 'docs')
-$ArquivosRaizAtualizaveis = @('versao.json', 'COMECE_AQUI.md', 'README.md', 'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1')
+$ArquivosRaizAtualizaveis = @('versao.json', 'COMECE_AQUI.md', 'README.md', 'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1', 'ABRIR_PAINEL.bat', 'GUIA_DE_INSTALACAO_E_USO.md')
 
 function Say($texto, $cor = 'White') { Write-Host $texto -ForegroundColor $cor }
 

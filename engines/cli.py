@@ -12,8 +12,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import (audit_engine, causal_engine, memory_engine, quant_engine, report_engine, scenario_engine,
-               source_validator)
+from . import (audit_engine, causal_engine, fundamental_engine, memory_engine, quant_engine, report_engine,
+               scenario_engine, source_validator)
 from .common import CicloErro, VERSAO, json_seguro, ler_serie_arquivo, parse_data
 
 
@@ -89,13 +89,15 @@ def executar_pipeline(
     corte: str | None = None,
     feeds: list[dict[str, str]] | None = None,
     saida: str | None = None,
+    incluir_cvm: bool = False,
     fetch_b3=None,
     fetch_bcb=None,
     fetch_noticias=None,
+    fetch_cvm=None,
     agora: datetime | None = None,
 ) -> dict[str, Any]:
-    """Orquestra conectores, quant_engine e source_validator em um pacote JSON único e auditável."""
-    from .connectors import b3_cotacoes, noticias_feed
+    """Orquestra conectores, quant_engine, fundamental_engine (CVM) e source_validator em bundle JSON auditável."""
+    from .connectors import b3_cotacoes, cvm_dados, noticias_feed
 
     if modo == "completo" and not (ativo and ativo.strip()):
         raise CicloErro("--ativo é obrigatório no modo completo")
@@ -125,6 +127,8 @@ def executar_pipeline(
 
     ativo_res: dict[str, Any] | None = None
     quant_res: dict[str, Any] | None = None
+    cvm_res: dict[str, Any] | None = None
+    fundamental_res: dict[str, Any] | None = None
     if modo == "completo" and ativo:
         ativo_res = b3_cotacoes.serie_historica(ativo, pregoes, **kw_b3)
         evidencias_brutas.append(ativo_res["evidencia"])
@@ -132,6 +136,22 @@ def executar_pipeline(
             ativo_res["serie"],
             benchmark_res["serie"] if benchmark_res else None,
         )
+        if incluir_cvm:
+            try:
+                kw_cvm: dict[str, Any] = {"agora": cap}
+                if fetch_cvm is not None:
+                    kw_cvm["fetch"] = fetch_cvm
+                cvm_res = cvm_dados.extrair_empresa_cvm(ativo, **kw_cvm)
+                evidencias_brutas.append(cvm_res["evidencia"])
+                fundamental_res = fundamental_engine.analisar_fundamentos(
+                    cvm_res["contas_reais"],
+                    cvm_res["data_referencia"],
+                    cotacao=ativo_res["ultima_cotacao"]["preco"],
+                    tipo_doc=cvm_res["tipo_doc"],
+                    exercicio=cvm_res["exercicio"],
+                )
+            except Exception as ex:
+                erros_etapas.append({"fonte": f"cvm_dados:{ativo}", "erro": str(ex)})
 
     # 3. Notícias RSS/Atom com trava temporal
     kw_nt: dict[str, Any] = {
@@ -192,6 +212,20 @@ def executar_pipeline(
             "avisos": ativo_res["avisos"],
         }
         bundle["quant"] = quant_res
+        if cvm_res is not None:
+            bundle["cvm"] = {
+                "tipo_doc": cvm_res["tipo_doc"],
+                "ano": cvm_res["ano"],
+                "companhia": cvm_res["companhia"],
+                "cnpj": cvm_res["cnpj"],
+                "cd_cvm": cvm_res["cd_cvm"],
+                "data_referencia": cvm_res["data_referencia"],
+                "exercicio": cvm_res["exercicio"],
+                "origem_primaria": cvm_res["origem_primaria"],
+                "contas_reais": cvm_res["contas_reais"],
+                "avisos": cvm_res["avisos"],
+            }
+            bundle["fundamental"] = fundamental_res
 
     if saida:
         destino = Path(saida)
@@ -282,8 +316,26 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--janela-horas", type=float, default=24.0, help="janela de notícias em horas (padrão 24)")
     pl.add_argument("--corte", help="data/hora de corte AAAA-MM-DDTHH:MM:SS para notícias")
     pl.add_argument("--feeds", help="arquivo JSON opcional de feeds RSS/Atom")
+    pl.add_argument("--incluir-cvm", action="store_true", help="extrai DFP/ITR oficial da CVM e calcula indicadores fundamentalistas")
     pl.add_argument("--saida", help="caminho JSON para salvar o bundle consolidado")
     pl.add_argument("--html", help="caminho para salvar relatório visual HTML autocontido")
+
+    fn_cmd = sp.add_parser("fundamental", help="motor fundamentalista determinístico (CVM ou JSON local)")
+    fn_cmd.add_argument("--arquivo", help="JSON com contas_reais e data_referencia")
+    fn_cmd.add_argument("--ticker", help="ticker B3, CNPJ ou CD_CVM para extrair direto da CVM (DFP/ITR)")
+    fn_cmd.add_argument("--ano", type=int, help="ano de referência da CVM")
+    fn_cmd.add_argument("--tipo-doc", choices=["AUTO", "ITR", "DFP"], default="AUTO")
+    fn_cmd.add_argument("--cotacao", type=float, help="cotação atual para cálculo de P/VP")
+    fn_cmd.add_argument("--vpa", type=float, help="valor patrimonial por ação para P/VP")
+    fn_cmd.add_argument("--acoes", type=float, help="número total de ações para derivar VPA")
+
+    pm = sp.add_parser("post-mortem", help="avalia pós-mortem de uma ficha salva sem viés retrospectivo")
+    pm.add_argument("--db", default="ciclo_memoria.db", help="banco SQLite da memória local")
+    pm.add_argument("--id", type=int, dest="ficha_id", help="ID da ficha no banco")
+    pm.add_argument("--ticker", help="ticker da última ficha salva")
+    pm.add_argument("--pregoes", type=int, default=252, help="janela de busca de cotações B3")
+    pm.add_argument("--desfecho", choices=["CONFIRMADA", "INVALIDADA", "EM_ANDAMENTO", "INCONCLUSIVA"])
+    pm.add_argument("--motivo", help="justificativa explícita quando --desfecho for informado")
 
     sp.add_parser("checar-atualizacao", help="verifica se há nova versão disponível no GitHub")
 
@@ -414,6 +466,7 @@ def main(argv: list[str] | None = None) -> int:
                 corte=p.corte,
                 feeds=feeds_cfg,
                 saida=p.saida,
+                incluir_cvm=p.incluir_cvm,
             )
             if p.html:
                 html_doc = report_engine.renderizar_html(bundle)
@@ -423,6 +476,33 @@ def main(argv: list[str] | None = None) -> int:
                     f.write(html_doc)
                 bundle["html"] = str(destino_html)
             _out(bundle)
+        elif p.cmd == "fundamental":
+            if p.arquivo:
+                d = _json(p.arquivo)
+                contas = d.get("contas_reais", d)
+                ref_f = d.get("data_referencia", date.today().isoformat())
+                _out(fundamental_engine.analisar_fundamentos(
+                    contas, ref_f, cotacao=p.cotacao, numero_acoes=p.acoes, vpa=p.vpa
+                ))
+            elif p.ticker:
+                from .connectors import cvm_dados
+                ext = cvm_dados.extrair_empresa_cvm(p.ticker, ano=p.ano, tipo_doc=p.tipo_doc)
+                fund = fundamental_engine.analisar_fundamentos(
+                    ext["contas_reais"], ext["data_referencia"], cotacao=p.cotacao, numero_acoes=p.acoes, vpa=p.vpa,
+                    tipo_doc=ext["tipo_doc"], exercicio=ext["exercicio"],
+                )
+                _out({"cvm": ext, "fundamental": fund})
+            else:
+                raise CicloErro("informe --arquivo ou --ticker no comando fundamental")
+        elif p.cmd == "post-mortem":
+            with memory_engine.Memoria(p.db) as mem:
+                _out(mem.avaliar_post_mortem(
+                    ficha_id=p.ficha_id,
+                    ticker=p.ticker,
+                    pregoes=p.pregoes,
+                    desfecho_forcado=p.desfecho,
+                    motivo_desfecho=p.motivo,
+                ))
         elif p.cmd == "checar-atualizacao":
             _out(_verificar_atualizacao_segura())
         return 0

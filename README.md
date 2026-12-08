@@ -1,6 +1,11 @@
-# CICLO 3.0 — pacote completo (entrega 2 de 2: motores + testes)
+# CICLO Sirius 3.2 — pacote completo
 
-Evolução do CICLO v2 (agente investidor para a B3). A v2 está intacta em `baseline-v2/`.
+Evolução do CICLO v2 (agente investidor para a B3) organizada em **3 pilares**:
+1. **Motores Determinísticos e Dados Oficiais (`engines/`):** Python 3.10+ puro (biblioteca padrão) — cotações B3 (`b3_cotacoes`), balanços oficiais CVM DFP/ITR com cache (`cvm_dados`), motor fundamentalista (`fundamental_engine`), quantitativo (`quant_engine`), macro BCB/IBGE, coletor RSS com trava temporal (`noticias_feed`), auditoria (`audit_engine`), memória imutável SQLite + **Pós-Mortem** (`memory_engine`), relatório HTML autocontido (`report_engine`) e orquestrador `pipeline`.
+2. **Camada Didática e Especialistas Setoriais (`skills/`):** `ciclo-core`, `ciclo-auditor`, `ciclo-quant`, **Tradutor de Economês** (`tradutor-economes.md`) e 5 guias especialistas por classe de ativo (`bancos-seguradoras`, `varejo-consumo`, `commodities-estatais`, `fiis`, `etfs-bdrs`).
+3. **Experiência Zero-Atrito para Usuário Final:** **Painel Web Local** (`ABRIR_PAINEL.bat` → `http://127.0.0.1:8765`), instalador automático (`INSTALAR.bat`), atualizador via GitHub com preservação de bancos locais (`ATUALIZAR.bat` + aviso automático via `versao.json`) e guia leigo (`COMECE_AQUI.md`).
+
+A v2 original está intacta em `baseline-v2/`.
 
 **Estado:** CRL-2 (motores verificados por testes automáticos). O comportamento do agente no plugin real (casos `EV`) **ainda não foi executado** — é o próximo passo e é com você.
 

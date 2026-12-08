@@ -179,6 +179,81 @@ class Cvm(unittest.TestCase):
         self.assertIsNone(r["linhas"][0]["valor_reais"])
         self.assertIn("escala_desconhecida", r["avisos"])
 
+    def test_it01_cadastro_e_extracao_padronizada_itr_com_cache(self):
+        cad_csv = (
+            "CNPJ_CIA;DENOM_SOCIAL;DENOM_COMERC;SIT;CD_CVM;SETOR_ATIV\n"
+            "47.960.950/0001-21;MAGAZINE LUIZA S.A.;MAGAZINE LUIZA;ATIVO;22470;Comércio (Atacado e Varejo)\n"
+        ).encode("latin-1")
+        comp = cvm_dados.resolver_companhia("MGLU3", cadastro_bytes=cad_csv)
+        self.assertEqual((comp["cd_cvm"], comp["cnpj"]), ("22470", "47.960.950/0001-21"))
+        self.assertEqual(cvm_dados.resolver_companhia("47.960.950/0001-21", cadastro_bytes=cad_csv)["cd_cvm"], "22470")
+
+        # Monta ZIP ITR 2026 com DRE, BPA, BPP e DFC_MI
+        def csv_bytes(linhas_csv):
+            buf = io.StringIO()
+            w = csv.writer(buf, delimiter=";")
+            w.writerow(COLS)
+            for l in linhas_csv:
+                w.writerow(l)
+            return buf.getvalue().encode("latin-1")
+
+        def lin_mglu(conta, desc, val, dt_ini="2026-01-01", dt_fim="2026-09-30"):
+            return ["47.960.950/0001-21", dt_fim, 1, "MAGAZINE LUIZA S.A.", "22470",
+                    "ITR Consolidado", "REAL", "MIL", "ÚLTIMO", dt_ini, dt_fim, conta, desc, str(val), "S"]
+
+        out_zip = io.BytesIO()
+        with zipfile.ZipFile(out_zip, "w") as z:
+            z.writestr("itr_cia_aberta_DRE_con_2026.csv", csv_bytes([
+                lin_mglu("3.01", "Receita de Venda", 27000000),
+                lin_mglu("3.01", "Receita de Venda", 9000000, dt_ini="2026-07-01"),  # trimestre isolado (deve preferir acumulado)
+                lin_mglu("3.03", "Resultado Bruto", 8100000),
+                lin_mglu("3.05", "Resultado Antes do Resultado Financeiro e dos Tributos", 1350000),
+                lin_mglu("3.06", "Resultado Financeiro", -950000),
+                lin_mglu("3.11", "Lucro/Prejuízo Consolidado do Período", 270000),
+            ]))
+            z.writestr("itr_cia_aberta_BPA_con_2026.csv", csv_bytes([
+                lin_mglu("1", "Ativo Total", 35000000),
+                lin_mglu("1.01.01", "Caixa e Equivalentes de Caixa", 2000000),
+                lin_mglu("1.01.02", "Aplicações Financeiras", 1000000),
+            ]))
+            z.writestr("itr_cia_aberta_BPP_con_2026.csv", csv_bytes([
+                lin_mglu("2.01.04", "Empréstimos e Financiamentos", 1500000),
+                lin_mglu("2.02.01", "Empréstimos e Financiamentos", 3500000),
+                lin_mglu("2.03", "Patrimônio Líquido Consolidado", 10000000),
+            ]))
+            z.writestr("itr_cia_aberta_DFC_MI_con_2026.csv", csv_bytes([
+                lin_mglu("6.01", "Caixa Líquido Atividades Operacionais", 1800000),
+                lin_mglu("6.01.01.02", "Depreciação e Amortização", 650000),
+            ]))
+        zip_itr = out_zip.getvalue()
+
+        ext = cvm_dados.extrair_demonstrativos_padronizados(
+            zip_itr, 2026, tipo_doc="ITR", cd_cvm="22470", agora=AGORA
+        )
+        c = ext["contas_reais"]
+        self.assertEqual(ext["tipo_doc"], "ITR")
+        self.assertEqual(ext["data_referencia"], "2026-09-30")
+        self.assertEqual(c["receita_liquida"], 27_000_000_000.0)
+        self.assertEqual(c["ebitda"], 2_000_000_000.0)
+        self.assertEqual(c["caixa_equivalentes"], 3_000_000_000.0)
+        self.assertEqual(c["divida_bruta"], 5_000_000_000.0)
+        self.assertEqual(c["patrimonio_liquido"], 10_000_000_000.0)
+        self.assertEqual(c["fluxo_caixa_operacional"], 1_800_000_000.0)
+        self.assertEqual(ext["evidencia"]["tipo_fonte"], "primaria")
+        self.assertEqual(ext["evidencia"]["grupo_origem"], "cvm")
+        if validar_schema:
+            self.assertEqual(validar_schema(ext["evidencia"], "schemas/evidencia.schema.json"), [])
+
+        # Testa cache local em diretório temporário
+        with tempfile.TemporaryDirectory() as tmp:
+            chamadas = []
+            def fake_http(url):
+                chamadas.append(url)
+                return zip_itr
+            cvm_dados.baixar_itr(2026, fetch=fake_http, cache_dir=tmp)
+            cvm_dados.baixar_itr(2026, fetch=fake_http, cache_dir=tmp)
+            self.assertEqual(len(chamadas), 1)  # segunda chamada veio do cache em disco
+
 
 CAB = {"NC": "Nível Territorial (Código)", "NN": "Nível Territorial", "MC": "Unidade de Medida (Código)",
        "MN": "Unidade de Medida", "V": "Valor", "D1C": "Brasil (Código)", "D1N": "Brasil",

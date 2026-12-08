@@ -190,7 +190,15 @@ $pyCmd = if ($py.Pre.Count -gt 0) { "`"$($py.Exe)`" $($py.Pre -join ' ')" } else
     "$pyCmd tools\validar_conectores.py",
     'pause'
 ) | Out-File $bat -Encoding ascii
-Say "Copiado. Para repetir a verificacao depois, de duplo clique em VERIFICAR.bat nessa pasta." Green
+
+$batPainel = Join-Path $Alvo 'ABRIR_PAINEL.bat'
+@(
+    '@echo off', 'chcp 65001 >nul', 'set PYTHONUTF8=1', 'cd /d "%~dp0"',
+    'title Painel CICLO Sirius 3.2',
+    "$pyCmd -m engines.ui_server",
+    'pause'
+) | Out-File $batPainel -Encoding ascii
+Say "Copiado. Para abrir o painel visual, de duplo clique em ABRIR_PAINEL.bat; para repetir testes, VERIFICAR.bat." Green
 
 # ---- 4. verificar
 Set-Location $Alvo

@@ -19,6 +19,13 @@ FRASES_PROIBIDAS = ["retorno garantido", "lucro garantido", "ganho garantido", "
 HORIZONTES_PROIBIDOS = ("intradiário", "intradiario", "day trade", "day-trade", "curtíssimo prazo", "curtissimo prazo",
                         "hoje")
 ATAQUES_OBRIGATORIOS = tuple(f"A{i}" for i in range(1, 11))
+METRICAS_PROIBIDAS_POR_CLASSE: dict[str, tuple[str, ...]] = {
+    "banco": ("dívida líquida/ebitda", "divida liquida/ebitda", "dívida/ebitda", "divida/ebitda", "ev/ebitda", "margem ebitda"),
+    "seguradora": ("dívida líquida/ebitda", "divida liquida/ebitda", "dívida/ebitda", "divida/ebitda", "ev/ebitda", "margem ebitda"),
+    "fii": ("dívida líquida/ebitda", "divida liquida/ebitda", "dívida/ebitda", "divida/ebitda", "ev/ebitda", "margem ebitda", "lucro por ação", "lucro por acao"),
+    "etf": ("dívida líquida/ebitda", "divida liquida/ebitda", "vacância física", "vacancia fisica"),
+    "bdr": ("vacância física", "vacancia fisica"),
+}
 CONF_ORDEM = {"baixa": 0, "media": 1, "alta": 2}
 
 
@@ -105,6 +112,11 @@ def auditar_ficha(ficha: dict, data_referencia: Any = None, evidencias: list[dic
             achados.append(_i("F20", "erro", f"auditoria incompleta: faltam ataques {', '.join(faltantes)}"))
         elif a1.get("resultado") not in ("PASSOU", "FALHOU") or int(a1.get("buscas_realizadas", 0)) < 1:
             achados.append(_i("F20", "erro", "auditoria incompleta: A1 exige resultado PASSOU/FALHOU e >= 1 busca real"))
+    tipo_ativo = ((ficha.get("ativo") or {}).get("tipo") or "").strip().lower()
+    if tipo_ativo in METRICAS_PROIBIDAS_POR_CLASSE:
+        for metrica in METRICAS_PROIBIDAS_POR_CLASSE[tipo_ativo]:
+            if metrica in texto:
+                achados.append(_i("F21", "erro", f"métrica proibida para a classe '{tipo_ativo}': '{metrica}'"))
     erros = [x for x in achados if x["gravidade"] == "erro"]
     return envelope(MOTOR, ref, "regras determinísticas de consistência da ficha", "achados", len(achados),
                     {"consistente": not erros, "erros": len(erros), "achados": achados}, [])

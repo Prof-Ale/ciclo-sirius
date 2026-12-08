@@ -109,12 +109,13 @@ Pedido sobre ativo; cenário político/macro; busca de oportunidade ou risco; re
 
 ## Motores de código (pasta `engines/`)
 
-Cálculo, validação de fontes, auditoria da ficha, memória e relatório têm motor próprio: `python3 -m engines <quant|evento|cenarios|fontes|auditar-ficha|auditar-cotacao|memoria|relatorio|bcb|cvm|ibge|b3|noticias|pipeline|checar-atualizacao>` (chamadas em `skills/ciclo-quant/SKILL.md`). Use o motor sempre que houver shell com Python 3.10+; o selo de fontes (`fontes`), a auditoria da ficha (`auditar-ficha`) e o relatório (`relatorio`) valem mais que a estimativa de cabeça. Se o `pipeline` retornar `atualizacao.atualizacao_disponivel: true`, exiba um aviso curto no topo ou no fim lembrando o usuário de rodar `ATUALIZAR.bat`. Sem shell, siga o fallback `[cálculo não verificado]` e diga isso no relatório. A memória (`memoria`) só guarda fichas e resultados; ajustes de método viram **proposta** e só o usuário decide.
+Cálculo, validação de fontes, auditoria da ficha, memória e relatório têm motor próprio: `python3 -m engines <quant|fundamental|evento|cenarios|fontes|auditar-ficha|auditar-cotacao|memoria|relatorio|bcb|cvm|ibge|b3|noticias|pipeline|checar-atualizacao>` (chamadas em `skills/ciclo-quant/SKILL.md`). Use o motor sempre que houver shell com Python 3.10+; o selo de fontes (`fontes`), a auditoria da ficha (`auditar-ficha`) e o relatório (`relatorio`) valem mais que a estimativa de cabeça. Se o `pipeline` retornar `atualizacao.atualizacao_disponivel: true`, exiba um aviso curto no topo ou no fim lembrando o usuário de rodar `ATUALIZAR.bat`. Sem shell, siga o fallback `[cálculo não verificado]` e diga isso no relatório. A memória (`memoria`) só guarda fichas e resultados; ajustes de método viram **proposta** e só o usuário decide.
 
 ## Referências (carregar sob demanda)
 
 - v2 preservadas: `fontes-oficiais.md`, `roteiro-de-pesquisa.md`, `mapa-politica-b3.md`, `auditoria.md`, `modelo-relatorio.md`, `dados-do-usuario.md`.
 - Radar de notícias: `radar-noticias.md` (com `mapa-politica-b3.md`).
 - Didática e tradução de jargão: `tradutor-economes.md`.
+- Especialistas por classe de ativo (`references/especialistas/`): `bancos-seguradoras.md`, `varejo-consumo.md`, `commodities-estatais.md`, `fiis.md`, `etfs-bdrs.md`.
 - Novas na v3: `suficiencia-evidencia.md`, `atribuicao-causal.md`, `cenarios-sensibilidade.md`, `contradicao-protocolo.md`, `autonomia-orcamento.md`, `ficha-v3.md`.
 - Especificações de engenharia (não carregar na análise): pasta `docs/` do pacote.

@@ -1,5 +1,5 @@
 {
-  "versao": "3.1.0",
-  "data": "2026-12-07",
-  "notas": "CICLO Sirius 3.1: conectores B3/BCB/CVM/IBGE/RSS, Tradutor de Economês, relatório HTML autocontido e atualizador via GitHub."
+  "versao": "3.2.0",
+  "data": "2026-12-08",
+  "notas": "CICLO Sirius 3.2: Extrator CVM (ITR/DFP) com cache, motor fundamental_engine, 5 especialistas setoriais, Pós-Mortem determinístico e Painel Web Local (ABRIR_PAINEL.bat)."
 }

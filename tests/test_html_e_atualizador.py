@@ -156,7 +156,8 @@ class AtualizadorEGuia(unittest.TestCase):
         from engines.connectors.base import ConectorErro
 
         # 1. Nova versão disponível no GitHub -> avisa e aparece no HTML
-        remoto_novo = json.dumps({"versao": "3.2.0", "notas": "Novos indicadores de FIIs"}).encode("utf-8")
+        versao_atual = json.loads((ROOT / "versao.json").read_text(encoding="utf-8"))["versao"]
+        remoto_novo = json.dumps({"versao": "9.9.0", "notas": "Novos indicadores de FIIs"}).encode("utf-8")
         r_novo = atualizacao.verificar_atualizacao(raiz=ROOT, fetch=lambda _u: remoto_novo)
         self.assertTrue(r_novo["atualizacao_disponivel"])
         self.assertEqual(r_novo["status"], "atualizacao_disponivel")
@@ -164,11 +165,11 @@ class AtualizadorEGuia(unittest.TestCase):
 
         html_doc = report_engine.renderizar_html({"ficha": FICHA, "parecer": PARECER, "atualizacao": r_novo})
         self.assertIn("update-banner", html_doc)
-        self.assertIn("v3.2.0", html_doc)
+        self.assertIn("v9.9.0", html_doc)
         self.assertIn("ATUALIZAR.bat", html_doc)
 
         # 2. Mesma versão -> atualizado, sem banner
-        remoto_igual = json.dumps({"versao": "3.1.0"}).encode("utf-8")
+        remoto_igual = json.dumps({"versao": versao_atual}).encode("utf-8")
         r_igual = atualizacao.verificar_atualizacao(raiz=ROOT, fetch=lambda _u: remoto_igual)
         self.assertFalse(r_igual["atualizacao_disponivel"])
         self.assertEqual(r_igual["status"], "atualizado")

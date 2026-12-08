@@ -1,8 +1,10 @@
-# Bem-vindo ao CICLO Sirius 3.1
+# Bem-vindo ao CICLO Sirius 3.2
 
-O **CICLO Sirius** é o seu assistente de pesquisa para a bolsa brasileira (B3). Ele busca dados reais, confere notícias recentes, faz as contas automaticamente e traduz o "economês" para português claro — **sem nunca dar ordem de compra ou venda nem prometer lucro**.
+O **CICLO Sirius** é o seu assistente de pesquisa para a bolsa brasileira (B3). Ele busca dados reais (cotações, juros, inflação, balanços oficiais da CVM e notícias das últimas 24h), faz as contas automaticamente e traduz o "economês" para português claro — **sem nunca dar ordem de compra ou venda nem prometer lucro**.
 
-Siga estes **4 passos simples** para começar:
+Você pode usar o CICLO de **duas formas**:
+- **Painel Visual no Navegador (mais simples, 1 clique):** dê duplo clique em **`ABRIR_PAINEL.bat`** na pasta `C:\Users\SeuNome\CICLO` para abrir o painel em `http://127.0.0.1:8765` (Radar 24h, Análise B3 + CVM, Tradutor de Economês, Exportar HTML e Pós-Mortem — sem abrir terminal ou IDE).
+- **Chat no Google Antigravity (análise conversacional completa):** siga os **4 passos simples** abaixo.
 
 ---
 
