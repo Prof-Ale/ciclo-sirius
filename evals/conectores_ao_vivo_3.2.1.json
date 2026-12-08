@@ -1,0 +1,17 @@
+{
+  "versao": "3.2.1",
+  "versao_motores": "1.0.0",
+  "executado_em": "2026-12-08T17:11:56-03:00",
+  "ambiente": "Windows (Python 3.14, C:\\Users\\PC\\AppData\\Local\\Python\\bin\\python.exe)",
+  "comando": "python tools/validar_conectores.py",
+  "codigo_saida": 0,
+  "status_geral": "APROVADO",
+  "fontes": [
+    {"fonte": "BCB SGS 432 (Meta Selic)", "status": "OK", "contrato_evidencia": "valido"},
+    {"fonte": "BCB SGS 433 (IPCA)", "status": "OK", "contrato_evidencia": "valido"},
+    {"fonte": "BCB SGS 1 (Dólar)", "status": "OK", "contrato_evidencia": "valido"},
+    {"fonte": "CVM DFP (DRE, Petrobras)", "status": "OK", "contrato_evidencia": "valido"},
+    {"fonte": "IBGE SIDRA 1737/63 (IPCA)", "status": "OK", "contrato_evidencia": "valido"}
+  ],
+  "observacao": "Todas as 5 fontes oficiais responderam ao vivo em 2026-12-08 e respeitam schemas/evidencia.schema.json."
+}

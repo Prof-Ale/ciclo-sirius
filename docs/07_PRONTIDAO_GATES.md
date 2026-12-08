@@ -18,10 +18,10 @@ Os números (20 casos EV, 20 históricos, 30 análises, 60 dias) são **metas in
 
 | Item | Situação |
 |---|---|
-| Nível | **CRL-2** (motores verificados), condicionado a `python3 tools/check_specs.py` retornar OK no seu ambiente (ele roda a suíte de testes) |
-| Evidência | 191 testes automáticos (`unittest` sem `ResourceWarning`); 10 cenários de falha; valores de referência independentes; teste de mutação histórico da entrega 2 da v3.0 (14 de 14 defeitos injetados detectados na baseline de motores) |
-| Próximo | CRL-3: executar os 20 casos `EV-01` a `EV-20` no ambiente real do agente e registrar o resultado |
-| Em aberto | Execução registrada dos 20 casos `EV-01` a `EV-20` no ambiente real do agente; caso histórico HT-02 é sintético |
+| Nível | **CRL-3** (comportamento demonstrado e registrado na v3.2.1), condicionado à manutenção de `python3 tools/check_specs.py` retornando OK |
+| Evidência | 191 testes automáticos (`unittest` sem `ResourceWarning`); 10 cenários de falha; valores de referência independentes; teste de mutação histórico da entrega 2 da v3.0 (14 de 14 defeitos detectados); validação ao vivo de conectores em `evals/conectores_ao_vivo_3.2.1.json` (5/5 OK em `2026-12-08`); avaliação dos 20 casos comportamentais em `evals/resultados_ev_3.2.1.json` (20/20 `APROVADO`) |
+| Próximo | CRL-4: acumular >= 20 casos históricos reais (HT-02) com data de corte e calibração de previsões |
+| Em aberto | Caso histórico HT-02 ainda é sintético; execução contínua do piloto supervisionado para CRL-4/CRL-5 |
 
 ## Regras de passagem
 

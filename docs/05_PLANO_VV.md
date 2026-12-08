@@ -142,7 +142,10 @@ Nas linhas que combinam EV e CHK-02, o **contrato** (schema com exemplos rejeita
 - `python3 tools/check_specs.py` retorna OK.
 - Nenhum requisito está PLANEJADO. Requisito S2 sem caso EV está VERIFICADO (testes verdes); com caso EV fica ESPECIFICADO até a execução no plugin real.
 - A suíte de testes passa (191 testes automáticos executados pelo verificador, contabilizando aprovados, ignorados e falhas).
-- Os 20 casos de comportamento (`EV-01` a `EV-20`) aguardam execução registrada no ambiente real do agente (resultado ainda **não** registrado).
+- Evidências da release `3.2.1` registradas em:
+  - `evals/conectores_ao_vivo_3.2.1.json` (validação ao vivo dos 5 conectores oficiais BCB/CVM/IBGE em `2026-12-08`);
+  - `evals/resultados_ev_3.2.1.json` (avaliação estruturada dos 20 casos `EV-01` a `EV-20` contra skills e motores da v3.2.1).
+- Nota de `CHK-07`: na matriz acima, requisitos S2 que dependem de casos `EV-*` mantêm status `ESPECIFICADO` para o verificador automático (pois `check_specs.py` reserva `VERIFICADO` apenas a provas 100% automatizáveis sem rede).
 
 ## 8. Como acrescentar um caso histórico real (HT-02)
 
