@@ -34,7 +34,7 @@ except ImportError:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 CHECKS = {f"CHK-0{i}" for i in range(1, 10)}
-SUITE = {"ok": False, "rodou": False, "total": 0}
+SUITE = {"ok": False, "rodou": False, "total": 0, "aprovados": 0, "ignorados": 0, "falhas": 0}
 REQ_RE = re.compile(r"^REQ-[A-Z]{3}-\d{3}$")
 METHODS = {"T", "I", "A", "D"}
 PHASES = {"S1", "S2"}
@@ -246,7 +246,16 @@ def run_suite(skip: bool) -> None:
     out = r.stderr + r.stdout
     SUITE["rodou"] = True
     m = re.search(r"Ran (\d+) tests?", out)
-    SUITE["total"] = int(m.group(1)) if m else 0
+    total = int(m.group(1)) if m else 0
+    m_skip = re.search(r"skipped=(\d+)", out)
+    m_fail = re.search(r"failures=(\d+)", out)
+    m_err = re.search(r"errors=(\d+)", out)
+    ignorados = int(m_skip.group(1)) if m_skip else 0
+    falhas = (int(m_fail.group(1)) if m_fail else 0) + (int(m_err.group(1)) if m_err else 0)
+    SUITE["total"] = total
+    SUITE["ignorados"] = ignorados
+    SUITE["falhas"] = falhas
+    SUITE["aprovados"] = max(0, total - ignorados - falhas)
     SUITE["ok"] = r.returncode == 0 and SUITE["total"] > 0
     if not SUITE["ok"]:
         err("CHK-09", "suíte de testes falhou:\n" + "\n".join(out.strip().splitlines()[-15:]))
@@ -338,9 +347,20 @@ def main() -> int:
     check_fmea(reqs)
     evals = load_evals(reqs)
     check_vv(reqs, evals)
-    print("CICLO 3.0 — verificação de especificações")
+    versao_prod = "0.0.0"
+    v_path = ROOT / "versao.json"
+    if v_path.is_file():
+        try:
+            versao_prod = str(json.loads(read(v_path)).get("versao") or versao_prod)
+        except ValueError:
+            pass
+    print(f"CICLO Sirius {versao_prod} — verificação de especificações")
     if SUITE["rodou"]:
-        print(f"  testes executados (CHK-09): {SUITE['total']} — {'passaram' if SUITE['ok'] else 'FALHARAM'}")
+        print(
+            f"  testes executados (CHK-09): {SUITE['total']} "
+            f"(aprovados: {SUITE['aprovados']}, ignorados: {SUITE['ignorados']}, falhas: {SUITE['falhas']}) "
+            f"— {'passaram' if SUITE['ok'] else 'FALHARAM'}"
+        )
     for k, v in counts.items():
         print(f"  {k}: {v}")
     if errors:

@@ -16,10 +16,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from . import cli, memory_engine, report_engine
-from .common import CicloErro, json_seguro
+from . import audit_engine, cli, memory_engine, report_engine
+from .common import CicloErro, VERSAO_MOTORES, json_seguro, obter_versao_produto
 
 ROOT = Path(__file__).resolve().parent.parent
+ORIGENS_PERMITIDAS = ("http://127.0.0.1:8765", "http://localhost:8765")
+ESTADOS_PRE_CHECAGEM = {"VERIFICADO NO MOTOR", "FALHOU", "PENDENTE DE AGENTE", "NÃO SE APLICA"}
+TITULO_PRE_CHECAGEM = (
+    "Pré-checagem Automatizada dos Motores "
+    "(Não substitui a Auditoria Adversarial de 10 Ataques do Agente)"
+)
 ESPECIALISTAS_MAP: dict[str, tuple[str, str]] = {
     "auto": ("Detecção automática", ""),
     "bancos-seguradoras": ("Bancos e Seguradoras", "bancos-seguradoras.md"),
@@ -59,12 +65,134 @@ def detectar_especialista(ticker: str, escolha: str = "auto") -> dict[str, str]:
     return {"chave": chave, "titulo": titulo, "arquivo": arquivo, "resumo": resumo}
 
 
+def pre_checagem_motores(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Executa verificações estruturais reais com audit_engine sem simular parecer do auditor adversarial."""
+    modo = str(bundle.get("modo") or "radar").lower()
+    itens: list[dict[str, str]] = []
+
+    # 1. Cotação do ativo ou benchmark via audit_engine.auditar_cotacao
+    alvo = bundle.get("ativo") or bundle.get("benchmark_ibov") or {}
+    uc = alvo.get("ultima_cotacao") if isinstance(alvo, dict) else None
+    if isinstance(uc, dict) and uc.get("preco") and uc.get("data"):
+        cot_payload = {
+            "ticker": alvo.get("ticker", "^BVSP"),
+            "preco": float(uc["preco"]),
+            "data": str(uc["data"]),
+            "horario": uc.get("horario"),
+        }
+        ref_data = str(bundle.get("capturado_em") or uc["data"])[:10]
+        aud_cot = audit_engine.auditar_cotacao(cot_payload, data_referencia=ref_data)["valor"]
+        erros_cot = [a for a in aud_cot["achados"] if a["gravidade"] == "erro"]
+        st_cot = "FALHOU" if erros_cot else "VERIFICADO NO MOTOR"
+        obs_cot = (
+            "; ".join(a["mensagem"] for a in erros_cot)
+            if erros_cot
+            else f"Cotação coerente ({uc['data']} {uc.get('horario') or 'sem horário'}); confiança {aud_cot['confianca_leitura']}."
+        )
+        itens.append({"codigo": "M1", "item": "Coerência e timestamp da cotação (audit_engine)", "status": st_cot, "nota": obs_cot})
+    else:
+        itens.append({"codigo": "M1", "item": "Coerência e timestamp da cotação (audit_engine)", "status": "FALHOU", "nota": "Cotação ausente no pacote."})
+
+    # 2. Validação de independência e atualidade de fontes (source_validator)
+    vf = (bundle.get("validacao_fontes_geral") or {}).get("valor") or {}
+    if vf.get("fontes_validas", 0) > 0:
+        itens.append({
+            "codigo": "M2",
+            "item": "Validação de fontes e independência (source_validator)",
+            "status": "VERIFICADO NO MOTOR",
+            "nota": f"{vf.get('fontes_validas')} fonte(s) em {vf.get('grupos_independentes')} grupo(s) independente(s); autoridade {vf.get('autoridade')}/3.",
+        })
+    else:
+        itens.append({"codigo": "M2", "item": "Validação de fontes e independência (source_validator)", "status": "FALHOU", "nota": "Nenhuma fonte válida registrada."})
+
+    # 3. Cálculos quantitativos (quant_engine)
+    if modo == "completo":
+        q = bundle.get("quant") or {}
+        ok_q = [k for k, v in q.items() if isinstance(v, dict) and v.get("motor") == "quant_engine"]
+        itens.append({
+            "codigo": "M3",
+            "item": "Cálculos quantitativos determinísticos (quant_engine)",
+            "status": "VERIFICADO NO MOTOR" if ok_q else "FALHOU",
+            "nota": f"{len(ok_q)} métrica(s) verificada(s) por motor." if ok_q else "Nenhuma métrica quantitativa calculada.",
+        })
+    else:
+        itens.append({"codigo": "M3", "item": "Cálculos quantitativos determinísticos (quant_engine)", "status": "NÃO SE APLICA", "nota": "Modo Radar foca macro, benchmark e notícias 24h."})
+
+    # 4. Demonstrativo primário CVM (ITR/DFP)
+    if modo == "completo":
+        cvm = bundle.get("cvm")
+        if isinstance(cvm, dict) and cvm.get("origem_primaria"):
+            itens.append({
+                "codigo": "M4",
+                "item": "Demonstrativo primário CVM (cvm_dados + fundamental_engine)",
+                "status": "VERIFICADO NO MOTOR",
+                "nota": f"CVM {cvm.get('tipo_doc')} {cvm.get('ano')} ({cvm.get('exercicio')}) carregado.",
+            })
+        else:
+            itens.append({
+                "codigo": "M4",
+                "item": "Demonstrativo primário CVM (cvm_dados + fundamental_engine)",
+                "status": "FALHOU",
+                "nota": "Sem demonstrativo primário CVM anexado (marque 'Incluir CVM').",
+            })
+    else:
+        itens.append({"codigo": "M4", "item": "Demonstrativo primário CVM (cvm_dados + fundamental_engine)", "status": "NÃO SE APLICA", "nota": "Modo Radar não analisa balanço individual."})
+
+    # 4.5. Regra F21 do especialista setorial (quando aplicável)
+    esp = bundle.get("especialista_aplicado")
+    if isinstance(esp, dict) and isinstance(esp.get("validacao_f21"), dict):
+        v21 = esp["validacao_f21"]
+        itens.append({
+            "codigo": "M5",
+            "item": f"Conformidade setorial F21 ({esp.get('titulo', esp.get('slug', ''))})",
+            "status": "VERIFICADO NO MOTOR" if v21.get("consistente", True) else "FALHOU",
+            "nota": (
+                "; ".join(a["mensagem"] for a in v21.get("achados", []))
+                if not v21.get("consistente", True)
+                else f"Guia {esp.get('arquivo', '')} (sha256: {(esp.get('sha256') or '')[:12]}) sem violação F21."
+            ),
+        })
+
+    # 5. Auditoria adversarial de 10 ataques (A1 a A10) — SEMPRE pendente de agente sem parecer_auditor validado
+    itens.append({
+        "codigo": "A1–A10",
+        "item": "Auditoria Adversarial de 10 Ataques (ciclo-auditor)",
+        "status": "PENDENTE DE AGENTE",
+        "nota": "Apenas o agente ciclo-auditor com busca real de contraevidência (A1) e schema validado pode emitir parecer final.",
+    })
+
+    return {
+        "titulo": TITULO_PRE_CHECAGEM,
+        "parecer_auditor_valido": False,
+        "estado_exibido": "PROVISÓRIO",
+        "itens": itens,
+    }
+
+
+def _validar_csrf(headers: dict[str, str] | None, origens_permitidas: tuple[str, ...] = ORIGENS_PERMITIDAS) -> str | None:
+    """Valida Origin/Referer local e cabeçalho X-CICLO-Origem em rotas POST. Retorna erro ou None."""
+    norm = {str(k).lower(): str(v).strip() for k, v in (headers or {}).items()}
+    if norm.get("x-ciclo-origem") != "painel-local":
+        return "cabeçalho obrigatório 'X-CICLO-Origem: painel-local' ausente ou inválido"
+    origem = norm.get("origin") or ""
+    referer = norm.get("referer") or ""
+    if not origem and not referer:
+        return "cabeçalho Origin ou Referer local obrigatório em mutações POST"
+    permitidas = tuple(o.rstrip("/") for o in origens_permitidas)
+    if origem:
+        if origem.rstrip("/") not in permitidas:
+            return f"Origin não permitido: {origem}"
+    elif not any(referer.startswith(p + "/") or referer.rstrip("/") == p for p in permitidas):
+        return f"Referer não permitido: {referer}"
+    return None
+
+
 PAGINA_HTML = """<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Painel CICLO Sirius 3.2</title>
+<title>Painel CICLO Sirius __VERSAO_PRODUTO__</title>
 <style>
   :root {
     --bg: #f4f7fb; --card: #ffffff; --text: #1b2430; --muted: #5a6778; --border: #dce3ec;
@@ -116,16 +244,24 @@ PAGINA_HTML = """<!DOCTYPE html>
 <body class="modo-simples">
 <div class="topbar">
   <div>
-    <h1>CICLO Sirius 3.2 — Painel Local</h1>
-    <small>Apoio à decisão para a B3 · Python puro · Dados oficiais (B3, BCB, CVM, RSS)</small>
+    <h1>CICLO Sirius __VERSAO_PRODUTO__ — Painel Local</h1>
+    <small>Apoio à decisão · Fontes oficiais (BCB, CVM, IBGE) · Cotações de ativos listados na B3 (via Yahoo Finance — fonte secundária de mercado) · Motores v__VERSAO_MOTORES__</small>
   </div>
   <div class="row">
-    <button id="btn-modo" class="btn btn-sec" type="button">Traduzir Economês (Modo Simples / Técnico)</button>
+    <button id="btn-modo" class="btn btn-sec" type="button">Modo Simples / Modo Técnico</button>
+    <button id="btn-glossario" class="btn btn-sec" type="button">Dicionário Rápido de Termos</button>
   </div>
 </div>
 
 <div class="wrap">
   <div id="update-bar" class="update-bar"></div>
+  <div id="glossario-box" class="card" style="display:none;">
+    <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+      <strong>Dicionário Rápido de Termos (Tradutor de Economês)</strong>
+      <input id="busca-dic" type="text" placeholder="Buscar termo (ex.: Selic, Beta, P/VP, EBITDA)..." style="min-width:280px;" />
+    </div>
+    <ul id="lista-dic" style="margin:0; padding-left:18px;"></ul>
+  </div>
 
   <div class="tabs">
     <button class="tab active" data-tab="radar" type="button">1. Radar de Notícias 24h</button>
@@ -185,11 +321,7 @@ PAGINA_HTML = """<!DOCTYPE html>
 let ultimoHtml = "";
 let ultimoResumo = "";
 
-const ATAQUES = [
-  ["A1","Contraevidência"],["A2","Ordem temporal"],["A3","Independência"],["A4","Atualidade"],
-  ["A5","Primária vs. secundária"],["A6","Explicação concorrente"],["A7","Cálculo"],["A8","Viés"],
-  ["A9","Precisão falsa"],["A10","Invalidação e cenário adverso"]
-];
+const PRE_CHECAGEM_TITULO = "Pré-checagem Automatizada dos Motores (Não substitui a Auditoria Adversarial de 10 Ataques do Agente)";
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -211,6 +343,34 @@ document.getElementById("btn-modo").addEventListener("click", () => {
   else { b.classList.remove("modo-tecnico"); b.classList.add("modo-simples"); }
 });
 
+const GLOSSARIO_TERMOS = [
+  ["Selic", "Taxa básica de juros definida pelo Copom (Banco Central); influencia o custo do crédito e o retorno da renda fixa."],
+  ["IPCA", "Inflação oficial medida pelo IBGE; mostra quanto o custo de vida médio variou no período."],
+  ["P/VP", "Preço sobre Valor Patrimonial: compara o valor na bolsa com o patrimônio contábil líquido da empresa ou FII."],
+  ["EBITDA", "Lucro operacional antes de juros, impostos, depreciação e amortização; aproxima a geração de caixa da operação."],
+  ["Alavancagem (Dívida Líquida/EBITDA)", "Quantos períodos de geração operacional de caixa seriam necessários para pagar a dívida descontando o caixa."],
+  ["Fluxo de Caixa Livre (FCL)", "Dinheiro que sobra no caixa depois de custos, impostos e investimentos para manter o negócio."],
+  ["Volatilidade", "Tamanho dos solavancos do preço no tempo; quanto maior, mais fortes as oscilações."],
+  ["Beta", "Sensibilidade da ação frente ao Ibovespa; acima de 1 indica oscilações historicamente maiores que a média da bolsa."],
+  ["Drawdown", "Maior queda acumulada de um topo até um fundo na janela analisada, mostrando o risco de recuo temporário."],
+  ["ROE", "Retorno sobre Patrimônio Líquido: quanto de lucro líquido a empresa gerou para cada R$ 100 de capital próprio."],
+  ["RSI / MACD", "Termômetros de ritmo e tendência dos preços recentes; ajudam a ler força ou desaceleração sem prever o futuro."],
+  ["Basileia / PDD", "Métricas próprias de bancos: colchão regulatório de capital (Basileia) e reserva para calotes (PDD)."]
+];
+function renderGlossario(filtro = "") {
+  const q = filtro.trim().toLowerCase();
+  const ul = document.getElementById("lista-dic");
+  const filtrados = GLOSSARIO_TERMOS.filter(([t, d]) => !q || t.toLowerCase().includes(q) || d.toLowerCase().includes(q));
+  ul.innerHTML = filtrados.map(([t, d]) => `<li><strong>${esc(t)}:</strong> ${esc(d)}</li>`).join("") || "<li class='muted'>Nenhum termo encontrado.</li>";
+}
+document.getElementById("btn-glossario").addEventListener("click", () => {
+  const box = document.getElementById("glossario-box");
+  const abrir = box.style.display === "none";
+  box.style.display = abrir ? "block" : "none";
+  if (abrir) renderGlossario(document.getElementById("busca-dic").value);
+});
+document.getElementById("busca-dic").addEventListener("input", e => renderGlossario(e.target.value));
+
 fetch("/api/status").then(r => r.json()).then(d => {
   if (d.atualizacao && d.atualizacao.atualizacao_disponivel && d.atualizacao.mensagem) {
     const bar = document.getElementById("update-bar");
@@ -219,14 +379,14 @@ fetch("/api/status").then(r => r.json()).then(d => {
   }
 }).catch(() => {});
 
-function renderTabelaAuditoria(temCvm) {
-  const rows = ATAQUES.map(([c, n]) => {
-    const st = c === "A5" ? (temCvm ? "PASSOU" : "FALHOU") : (c === "A1" ? "PENDENTE" : "NÃO SE APLICA");
-    const cls = st === "PASSOU" ? "b-ok" : (st === "FALHOU" ? "b-err" : "b-warn");
-    const obs = c === "A5" ? (temCvm ? "Demonstrativo primário CVM (ITR/DFP) incluído." : "Sem balanço primário CVM anexado.") : "Tabela completa A1–A10 mantida.";
-    return `<tr><td><strong>${c}</strong></td><td>${n}</td><td><span class="badge ${cls}">${st}</span></td><td>${obs}</td></tr>`;
+function renderPreChecagem(pre) {
+  const itens = (pre && pre.itens) || [];
+  const rows = itens.map(it => {
+    const st = it.status || "PENDENTE DE AGENTE";
+    const cls = st === "VERIFICADO NO MOTOR" ? "b-ok" : (st === "FALHOU" ? "b-err" : "b-warn");
+    return `<tr><td><strong>${esc(it.codigo)}</strong></td><td>${esc(it.item)}</td><td><span class="badge ${cls}">${esc(st)}</span></td><td>${esc(it.nota)}</td></tr>`;
   }).join("");
-  return `<div class="card"><h3>Auditoria — 10 Ataques (A1 a A10)</h3><table><thead><tr><th>#</th><th>Ataque</th><th>Status</th><th>Nota</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="card"><h3>${esc((pre && pre.titulo) || PRE_CHECAGEM_TITULO)}</h3><p class="muted">Estado do pacote: <strong>PROVISÓRIO</strong> (sem parecer_auditor validado pelo agente).</p><table><thead><tr><th>#</th><th>Verificação</th><th>Status</th><th>Detalhe</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 document.getElementById("btn-radar").addEventListener("click", async () => {
@@ -250,7 +410,7 @@ document.getElementById("btn-radar").addEventListener("click", async () => {
         <h3>Notícias Filtradas nas Últimas 24h (${news.length} selecionadas de ${b.noticias?.total_lidas ?? 0} lidas)</h3>
         <ul>${newsHtml || "<li>Nenhuma notícia na janela de 24h.</li>"}</ul>
       </div>
-      ${renderTabelaAuditoria(false)}
+      ${renderPreChecagem(d.pre_checagem)}
     `;
     st.textContent = "Radar 24h atualizado com sucesso.";
   } catch (e) {
@@ -296,7 +456,7 @@ document.getElementById("btn-analisar").addEventListener("click", async () => {
       </div>
       <div class="card"><h3>Indicadores Quantitativos (B3)</h3><div class="grid">${quantCards}</div></div>
       ${fundCards ? `<div class="card"><h3>Fundamentos Oficiais (CVM)</h3><div class="grid">${fundCards}</div></div>` : ""}
-      ${renderTabelaAuditoria(Boolean(b.cvm))}
+      ${renderPreChecagem(d.pre_checagem)}
     `;
     st.textContent = `Análise de ${ticker} concluída.`;
   } catch (e) {
@@ -349,7 +509,14 @@ async function rodarPostMortem(id) {
   const pmOut = document.getElementById("pm-out");
   pmOut.innerHTML = `<div class="card"><p class="muted">Avaliando pós-mortem da ficha #${id}...</p></div>`;
   try {
-    const r = await fetch(`/api/post-mortem?id=${id}`);
+    const r = await fetch("/api/post-mortem", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CICLO-Origem": "painel-local"
+      },
+      body: JSON.stringify({ id: id })
+    });
     const d = await r.json();
     if (d.erro) throw new Error(d.erro);
     pmOut.innerHTML = `
@@ -375,8 +542,10 @@ def despachar_requisicao(
     path: str,
     corpo: bytes = b"",
     *,
+    headers: dict[str, str] | None = None,
     db_path: str = "ciclo_memoria.db",
     hooks: dict[str, Any] | None = None,
+    origens_permitidas: tuple[str, ...] = ORIGENS_PERMITIDAS,
 ) -> tuple[int, str, bytes]:
     """Roteador puro (usado pelo servidor HTTP e testável offline sem abrir soquete)."""
     hk = hooks or {}
@@ -389,15 +558,29 @@ def despachar_requisicao(
     try:
         if metodo == "GET":
             if parsed.path in ("/", "/index.html"):
-                return 200, "text/html; charset=utf-8", PAGINA_HTML.encode("utf-8")
+                html_final = (
+                    PAGINA_HTML
+                    .replace("__VERSAO_PRODUTO__", obter_versao_produto())
+                    .replace("__VERSAO_MOTORES__", VERSAO_MOTORES)
+                )
+                return 200, "text/html; charset=utf-8", html_final.encode("utf-8")
             if parsed.path == "/api/status":
                 atu_fn = hk.get("atualizacao") or cli._verificar_atualizacao_segura
-                return _json({"status": "ok", "atualizacao": atu_fn()})
+                return _json({
+                    "status": "ok",
+                    "versao_produto": obter_versao_produto(),
+                    "versao_motores": VERSAO_MOTORES,
+                    "atualizacao": atu_fn(),
+                })
             if parsed.path == "/api/radar":
                 janela = float((qs.get("janela_horas") or ["24"])[0])
                 pipe_fn = hk.get("pipeline") or cli.executar_pipeline
                 bundle = pipe_fn(modo="radar", janela_horas=janela)
-                return _json({"bundle": bundle, "html": report_engine.renderizar_html(bundle)})
+                return _json({
+                    "bundle": bundle,
+                    "pre_checagem": pre_checagem_motores(bundle),
+                    "html": report_engine.renderizar_html(bundle),
+                })
             if parsed.path == "/api/analisar":
                 ticker = (qs.get("ticker") or [""])[0].strip().upper()
                 if not ticker:
@@ -406,11 +589,14 @@ def despachar_requisicao(
                 pregoes = int((qs.get("pregoes") or ["252"])[0])
                 incluir_cvm = (qs.get("incluir_cvm") or ["1"])[0] not in ("0", "false", "False")
                 pipe_fn = hk.get("pipeline") or cli.executar_pipeline
-                bundle = pipe_fn(modo="completo", ativo=ticker, pregoes=pregoes, incluir_cvm=incluir_cvm)
-                info_esp = detectar_especialista(ticker, esp)
+                bundle = pipe_fn(
+                    modo="completo", ativo=ticker, pregoes=pregoes, incluir_cvm=incluir_cvm, especialista=esp
+                )
+                info_esp = bundle.get("especialista_aplicado") or detectar_especialista(ticker, esp)
                 return _json({
                     "bundle": bundle,
                     "especialista": info_esp,
+                    "pre_checagem": pre_checagem_motores(bundle),
                     "html": report_engine.renderizar_html(bundle),
                 })
             if parsed.path == "/api/historico":
@@ -420,19 +606,20 @@ def despachar_requisicao(
                         "post_mortems": mem.listar_post_mortems(),
                     })
             if parsed.path == "/api/post-mortem":
+                # Estritamente somente leitura: apenas consulta avaliações já gravadas no SQLite
                 fid = int(qs["id"][0]) if "id" in qs else None
                 tk = (qs.get("ticker") or [None])[0]
                 with memory_engine.Memoria(db_path) as mem:
-                    res = mem.avaliar_post_mortem(
-                        ficha_id=fid,
-                        ticker=tk,
-                        fetch_b3=hk.get("fetch_b3"),
-                        serie_cotacoes=hk.get("serie_cotacoes"),
-                    )
-                return _json(res)
+                    itens = mem.listar_post_mortems(ticker=tk)
+                if fid is not None:
+                    itens = [x for x in itens if x["ficha_id"] == fid]
+                return _json({"somente_leitura": True, "post_mortems": itens})
             return _json({"erro": "rota não encontrada"}, int(HTTPStatus.NOT_FOUND))
 
         if metodo == "POST":
+            erro_csrf = _validar_csrf(headers, origens_permitidas=origens_permitidas)
+            if erro_csrf:
+                return _json({"erro": f"requisição bloqueada: {erro_csrf}", "tipo": "CsrfBloqueado"}, int(HTTPStatus.FORBIDDEN))
             if parsed.path != "/api/post-mortem":
                 return _json({"erro": "rota não encontrada"}, int(HTTPStatus.NOT_FOUND))
             dados = json.loads(corpo.decode("utf-8")) if corpo else {}
@@ -444,6 +631,7 @@ def despachar_requisicao(
                     serie_cotacoes=hk.get("serie_cotacoes"),
                     desfecho_forcado=dados.get("desfecho"),
                     motivo_desfecho=dados.get("motivo"),
+                    forcar=bool(dados.get("forcar", False)),
                 )
             return _json(res)
 
@@ -475,13 +663,15 @@ def criar_servidor(
             self.wfile.write(corpo)
 
         def do_GET(self) -> None:  # noqa: N802
-            st, ct, corpo = despachar_requisicao("GET", self.path, db_path=db_path, hooks=hooks)
+            hdrs = {k: v for k, v in self.headers.items()}
+            st, ct, corpo = despachar_requisicao("GET", self.path, headers=hdrs, db_path=db_path, hooks=hooks)
             self._responder(st, ct, corpo)
 
         def do_POST(self) -> None:  # noqa: N802
             tam = int(self.headers.get("Content-Length") or "0")
             raw = self.rfile.read(tam) if tam > 0 else b""
-            st, ct, corpo = despachar_requisicao("POST", self.path, raw, db_path=db_path, hooks=hooks)
+            hdrs = {k: v for k, v in self.headers.items()}
+            st, ct, corpo = despachar_requisicao("POST", self.path, raw, headers=hdrs, db_path=db_path, hooks=hooks)
             self._responder(st, ct, corpo)
 
     return ThreadingHTTPServer((host, port), Handler)

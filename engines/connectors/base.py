@@ -6,10 +6,10 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from ..common import CicloErro
+from ..common import CicloErro, obter_versao_produto
 
 Fetcher = Callable[[str], bytes]
-AGENTE = "CICLO/3.0 (+pesquisa; leitura de dados abertos)"
+AGENTE = f"CICLO/{obter_versao_produto()} (+pesquisa; leitura de dados abertos)"
 
 
 class ConectorErro(CicloErro):

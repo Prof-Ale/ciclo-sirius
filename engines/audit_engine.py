@@ -122,6 +122,21 @@ def auditar_ficha(ficha: dict, data_referencia: Any = None, evidencias: list[dic
                     {"consistente": not erros, "erros": len(erros), "achados": achados}, [])
 
 
+def validar_bundle_especialista(classe_ativo: str, fundamental: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Aplica a regra F21 sobre indicadores calculados no bundle do pipeline conforme a classe do especialista."""
+    classe = (classe_ativo or "").strip().lower()
+    achados: list[dict] = []
+    if classe in ("banco", "seguradora", "fii") and isinstance(fundamental, dict):
+        alav = (fundamental.get("alavancagem") or {}).get("valor") or {}
+        if alav.get("divida_liquida_ebitda") is not None:
+            achados.append(_i(
+                "F21",
+                "erro",
+                f"métrica proibida para a classe '{classe}': 'dívida líquida/ebitda' calculada no bundle (descartar e usar métricas próprias da classe)",
+            ))
+    return {"classe": classe, "consistente": not achados, "achados": achados}
+
+
 def auditar_cotacao(cot: dict, data_referencia: Any = None, preco_publico: float | None = None,
                     fonte_publica: str | None = None, tolerancia_pct: float = 1.0,
                     max_defasagem_dias: int = 3) -> dict:

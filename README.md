@@ -1,27 +1,26 @@
-# CICLO Sirius 3.2 — pacote completo
+# CICLO Sirius 3.2.1 — pacote completo
 
 Evolução do CICLO v2 (agente investidor para a B3) organizada em **3 pilares**:
-1. **Motores Determinísticos e Dados Oficiais (`engines/`):** Python 3.10+ puro (biblioteca padrão) — cotações B3 (`b3_cotacoes`), balanços oficiais CVM DFP/ITR com cache (`cvm_dados`), motor fundamentalista (`fundamental_engine`), quantitativo (`quant_engine`), macro BCB/IBGE, coletor RSS com trava temporal (`noticias_feed`), auditoria (`audit_engine`), memória imutável SQLite + **Pós-Mortem** (`memory_engine`), relatório HTML autocontido (`report_engine`) e orquestrador `pipeline`.
+1. **Motores Determinísticos e Dados Oficiais (`engines/`):** Python 3.10+ puro (biblioteca padrão) — cotações de ativos listados na B3 (via Yahoo Finance — fonte secundária de mercado), balanços oficiais CVM DFP/ITR com cache (`cvm_dados`), motor fundamentalista (`fundamental_engine`), quantitativo (`quant_engine`), macro oficial BCB/IBGE, coletor RSS com trava temporal (`noticias_feed`), auditoria (`audit_engine`), memória imutável SQLite + **Pós-Mortem** idempotente (`memory_engine`), relatório HTML autocontido (`report_engine`) e orquestrador `pipeline`.
 2. **Camada Didática e Especialistas Setoriais (`skills/`):** `ciclo-core`, `ciclo-auditor`, `ciclo-quant`, **Tradutor de Economês** (`tradutor-economes.md`) e 5 guias especialistas por classe de ativo (`bancos-seguradoras`, `varejo-consumo`, `commodities-estatais`, `fiis`, `etfs-bdrs`).
-3. **Experiência Zero-Atrito para Usuário Final:** **Painel Web Local** (`ABRIR_PAINEL.bat` → `http://127.0.0.1:8765`), instalador automático (`INSTALAR.bat`), atualizador via GitHub com preservação de bancos locais (`ATUALIZAR.bat` + aviso automático via `versao.json`) e guia leigo (`COMECE_AQUI.md`).
+3. **Experiência Zero-Atrito para Usuário Final:** **Painel Web Local** (`ABRIR_PAINEL.bat` → `http://127.0.0.1:8765`, com proteção CSRF e glossário interativo), instalador automático com limpeza controlada (`INSTALAR.bat`), atualizador transacional com staging e rollback (`ATUALIZAR.bat` + aviso automático via `versao.json`) e guia leigo (`COMECE_AQUI.md`).
 
-A v2 original está intacta em `baseline-v2/`.
+> **Baselines históricas:** as baselines `v2` (`baseline-v2/`) e `3.2.0` são preservadas como snapshots/tags fora do ZIP de distribuição runtime.
 
-**Estado:** CRL-2 (motores verificados por testes automáticos). O comportamento do agente no plugin real (casos `EV`) **ainda não foi executado** — é o próximo passo e é com você.
+**Estado:** CRL-2 (motores verificados por **191 testes automáticos**, zero `ResourceWarning`). Os **20 casos de comportamento (`EV-01` a `EV-20`)** aguardam execução registrada no ambiente real do agente para passagem ao CRL-3.
 
 ## O que tem aqui
 
 | Pasta | Conteúdo |
 |---|---|
-| `skills/` | `ciclo-core` (orquestrador + 13 referências), `ciclo-auditor`, `ciclo-quant` |
-| `engines/` | Motores em Python puro (3.10+, sem dependências): quant, evento (causal), cenários, validador de fontes, auditoria, memória (SQLite), relatório, conectores BCB / CVM / IBGE, CLI |
-| `tests/` | 150 testes: unitários, integração, 10 cenários de falha, históricos |
+| `skills/` | `ciclo-core` (orquestrador + referências + 5 especialistas setoriais), `ciclo-auditor`, `ciclo-quant` |
+| `engines/` | Motores em Python puro (3.10+, sem dependências): quant, fundamental, evento (causal), cenários, validador de fontes, auditoria, memória (SQLite + Pós-Mortem), relatório HTML/MD, painel web local, conectores B3 / BCB / CVM / IBGE / RSS, CLI |
+| `tests/` | 191 testes: unitários, integração, 10 cenários de falha, históricos, segurança P1 e UI |
 | `schemas/` | 5 contratos JSON + exemplos aceitos e rejeitados |
 | `docs/` | Arquitetura, ConOps, 61 requisitos, contratos, FMEA, plano de V&V, ADR, níveis de prontidão |
-| `evals/` | 18 casos de comportamento para rodar no agente real |
-| `tools/check_specs.py` | Verificador: rastreabilidade + roda a suíte de testes |
-| `tools/validar_conectores.py` | Teste ao vivo dos conectores (precisa de internet) |
-| `baseline-v2/` | CICLO v2 original |
+| `evals/` | 20 casos de comportamento (`EV-01` a `EV-20`) para execução registrada no agente real |
+| `tools/check_specs.py` | Verificador: rastreabilidade + roda a suíte de testes (contabilizando aprovados, ignorados e falhas) |
+| `tools/validar_conectores.py` | Teste ao vivo dos conectores oficiais (precisa de internet) |
 
 ## Instalar no Windows (automático)
 

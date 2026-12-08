@@ -5,8 +5,8 @@ Cada decisão: contexto, decisão, alternativas rejeitadas e consequências. Sta
 ## ADR-001 Preservar o nome CICLO e as 10 etapas
 **Contexto:** a v2 tem metodologia reconhecida pelo usuário. **Decisão:** manter nome, 10 etapas e a distinção fato/interpretação/hipótese; permitir adaptar sequência e profundidade por tipo de ativo. **Rejeitado:** recomeçar do zero. **Consequência:** continuidade e migração simples. **Status:** Aceita.
 
-## ADR-002 v2 como baseline imutável
-**Decisão:** `baseline-v2/` não é editada. **Consequência:** plano de retorno e base de comparação. **Status:** Aceita.
+## ADR-002 v2 e 3.2.0 como baselines imutáveis
+**Decisão:** `baseline-v2/` (v2 original) e o pacote `3.2.0` não são editados; são preservados como snapshots/tags fora do ZIP de distribuição runtime. **Consequência:** plano de retorno e base de comparação sem inflar o pacote entregue ao usuário final. **Status:** Aceita.
 
 ## ADR-003 Papéis analíticos lógicos, não oito modelos
 **Contexto:** a proposta externa sugeria macro, fundamentos, mercado, política, investigação e quant como agentes independentes. **Decisão:** CORE, AUDITOR e QUANT são skills; os demais são **perfis de trabalho** do núcleo, delegáveis a subagentes quando o ambiente permitir. **Rejeitado:** multiagente completo agora. **Motivo:** agentes do mesmo modelo compartilham viés; custo e latência multiplicam; o ganho de qualidade vem do auditor adversarial, dos motores e da memória. **Revisão:** reavaliar quando os casos de comportamento mostrarem que um papel específico é o gargalo. **Status:** Aceita.

@@ -27,23 +27,36 @@ class PostMortemTests(unittest.TestCase):
         f["previsoes"][0]["data_verificacao"] = data_verif
         return f
 
-    def test_post_mortem_sem_vies_retrospectivo_e_imutavel(self):
+    def test_post_mortem_sem_vies_retrospectivo_mesmo_dia_ignorado_e_idempotente(self):
         with Memoria(":memory:", agora=lambda: "2026-12-08T12:00:00+00:00") as mem:
             mem.gravar_ficha(self._ficha("2026-06-01", preco=10.0, data_verif="2027-03-31"))
-            # Inclui cotações anteriores à data da ficha (devem ser ignoradas) e posteriores
+            # Cotações anteriores (<) e do MESMO DIA (== 2026-06-01 com preço extremo 99.0) devem ser ignoradas!
             serie = [
-                {"data": "2026-05-15", "fechamento": 50.0},  # antes da ficha -> ignorada!
-                {"data": "2026-06-01", "fechamento": 10.0},
+                {"data": "2026-05-15", "fechamento": 50.0},  # antes da ficha -> ignorada
+                {"data": "2026-06-01", "fechamento": 99.0},  # mesmo dia da ficha -> ignorada (sem contaminação intradiária)
                 {"data": "2026-07-01", "fechamento": 12.0},
                 {"data": "2026-08-01", "fechamento": 10.8},
                 {"data": "2026-09-01", "fechamento": 11.5},
             ]
             pm = mem.avaliar_post_mortem(ticker="TEST3", serie_cotacoes=serie)
             self.assertEqual(pm["desfecho"], "EM_ANDAMENTO")
+            self.assertFalse(pm["reutilizado"])
+            self.assertEqual(pm["realizado"]["pregoes_posteriores"], 3)
             self.assertAlmostEqual(pm["realizado"]["variacao_acumulada_pct"], 15.0)
-            self.assertAlmostEqual(pm["realizado"]["maxima_periodo"]["valor"], 12.0)  # não 50.0!
+            self.assertAlmostEqual(pm["realizado"]["maxima_periodo"]["valor"], 12.0)  # não 50.0 nem 99.0!
             self.assertAlmostEqual(pm["realizado"]["drawdown_posterior"]["drawdown_pct"], -10.0)
             self.assertEqual(len(mem.listar_post_mortems("TEST3")), 1)
+
+            # Idempotência: chamada repetida na mesma data_avaliacao retorna registro existente sem duplicar
+            pm_rep = mem.avaliar_post_mortem(ticker="TEST3", serie_cotacoes=serie)
+            self.assertTrue(pm_rep["reutilizado"])
+            self.assertEqual(pm_rep["post_mortem_id"], pm["post_mortem_id"])
+            self.assertEqual(len(mem.listar_post_mortems("TEST3")), 1)
+
+            # Com forcar=True grava nova avaliação
+            pm_forc = mem.avaliar_post_mortem(ticker="TEST3", serie_cotacoes=serie, forcar=True)
+            self.assertFalse(pm_forc["reutilizado"])
+            self.assertEqual(len(mem.listar_post_mortems("TEST3")), 2)
 
             # Tabela post_mortems é imutável no SQLite
             with self.assertRaises(sqlite3.IntegrityError):

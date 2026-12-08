@@ -7,11 +7,29 @@ import json
 import math
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, Iterable
 
 VERSAO = "1.0.0"
+VERSAO_MOTORES = VERSAO
+_ROOT_PROJETO = Path(__file__).resolve().parent.parent
 MOTORES_ESTATISTICOS = ("quant_engine", "causal_engine")
 LIMITE_AMOSTRA_PEQUENA = 59  # amostra <= 59 (menos de 60) exige o aviso
+
+
+def obter_versao_produto(raiz: str | Path | None = None) -> str:
+    """Lê a versão canônica do produto diretamente de versao.json (fonte única de verdade)."""
+    base = Path(raiz) if raiz is not None else _ROOT_PROJETO
+    arq = base / "versao.json"
+    if arq.is_file():
+        try:
+            with open(arq, encoding="utf-8-sig") as f:
+                dados = json.load(f)
+            if isinstance(dados, dict) and dados.get("versao"):
+                return str(dados["versao"]).strip()
+        except (OSError, ValueError):
+            pass
+    return "0.0.0"
 
 
 class CicloErro(Exception):

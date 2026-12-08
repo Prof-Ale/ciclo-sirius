@@ -161,8 +161,9 @@ class Memoria:
         desfecho_forcado: str | None = None,
         motivo_desfecho: str | None = None,
         pregoes: int = 252,
+        forcar: bool = False,
     ) -> dict:
-        """Avalia uma ficha salva sem viés retrospectivo usando cotações posteriores à data da ficha."""
+        """Avalia uma ficha salva sem viés retrospectivo usando apenas cotações com data > data_ficha (idempotente)."""
         from . import quant_engine
         from .connectors import b3_cotacoes
 
@@ -198,7 +199,7 @@ class Memoria:
             serie_bruta = serie_cotacoes
             fonte_cot = "série fornecida"
 
-        # Apenas observações na data da ficha ou posteriores (sem viés retrospectivo)
+        # Apenas observações estritamente posteriores à data da ficha (data > data_ficha), sem contaminação intradiária
         pos = []
         for item in serie_bruta:
             if isinstance(item, dict):
@@ -207,7 +208,7 @@ class Memoria:
             else:
                 d_iso = parse_data(item[0]).isoformat()
                 v = float(item[1])
-            if d_iso >= data_ficha:
+            if d_iso > data_ficha:
                 pos.append((d_iso, v))
         pos.sort(key=lambda x: x[0])
 
@@ -231,12 +232,21 @@ class Memoria:
             max_d, max_p = max(pos, key=lambda x: x[1])
             min_d, min_p = min(pos, key=lambda x: x[1])
             pregoes_pos = len(pos)
-            serie_dd = pos if pos[0][0] == data_ficha else [(data_ficha, preco_ref)] + pos
-            if len(serie_dd) >= 2:
-                dd_val = quant_engine.drawdown_maximo(serie_dd)["valor"]
-                dd_pct, dd_pico, dd_vale = dd_val["drawdown_pct"], dd_val["pico"], dd_val["vale"]
-            else:
-                dd_pct, dd_pico, dd_vale = 0.0, data_ficha, data_ficha
+            serie_dd = [(data_ficha, preco_ref)] + pos
+            dd_val = quant_engine.drawdown_maximo(serie_dd)["valor"]
+            dd_pct, dd_pico, dd_vale = dd_val["drawdown_pct"], dd_val["pico"], dd_val["vale"]
+
+        # Idempotência: se já existe avaliação para (ficha_id, data_avaliacao) e forcar=False, retorna sem duplicar
+        if not forcar and not desfecho_forcado:
+            existente = self.con.execute(
+                "SELECT id, resumo_json FROM post_mortems WHERE ficha_id=? AND data_avaliacao=? ORDER BY id DESC LIMIT 1",
+                (reg["id"], data_aval),
+            ).fetchone()
+            if existente:
+                res_exist = json.loads(existente[1])
+                res_exist["post_mortem_id"] = existente[0]
+                res_exist["reutilizado"] = True
+                return res_exist
 
         # Determinação transparente do desfecho (nunca reescreve a ficha original)
         previsoes = ficha.get("previsoes") or []
@@ -246,9 +256,9 @@ class Memoria:
             if desfecho not in DESFECHOS_PM:
                 raise FichaInvalida(f"desfecho inválido: {desfecho_forcado}")
             motivo = motivo_desfecho or "desfecho registrado explicitamente na auditoria"
-        elif pregoes_pos <= 1:
+        elif pregoes_pos < 1:
             desfecho = "EM_ANDAMENTO"
-            motivo = "ainda não há pregões posteriores suficientes desde a data da ficha"
+            motivo = "ainda não há pregões estritamente posteriores à data da ficha"
         elif dd_pct <= -30.0 and variacao_pct <= -20.0:
             desfecho = "INVALIDADA"
             motivo = f"queda severa pós-ficha (variação {variacao_pct:.1f}%, drawdown {dd_pct:.1f}%), sinalizando revisão/invalidação da tese"
@@ -289,8 +299,8 @@ class Memoria:
             "desfecho": desfecho,
             "motivo": motivo,
             "aviso_metodologico": (
-                "Avaliação feita estritamente com o que a ficha registrava na data original (sem viés retrospectivo). "
-                "Variação de preço isolada não valida nem invalida a qualidade do processo de análise."
+                "Avaliação feita estritamente com o que a ficha registrava na data original e cotações com data > data_ficha "
+                "(sem viés retrospectivo nem contaminação intradiária). Variação de preço isolada não valida nem invalida o processo."
             ),
         }
 
@@ -304,6 +314,7 @@ class Memoria:
                  preco_ref, preco_final, variacao_pct, dd_pct, corpo_pm, self._agora()),
             )
         comparativo["post_mortem_id"] = cur.lastrowid
+        comparativo["reutilizado"] = False
         return comparativo
 
     def ultima(self, ticker: str) -> dict | None:

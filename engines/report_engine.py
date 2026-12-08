@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from .audit_engine import auditar_ficha
+from .common import obter_versao_produto
 
 AVISO = ("Esta análise é informativa e educacional, baseada em dados públicos até a data indicada. Não é "
          "recomendação de compra ou venda, nem promessa de rentabilidade. Rentabilidade passada não garante "
@@ -181,9 +182,10 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
     badge_cls = "badge-ok" if estado_raw == "CONCLUSIVO" else ("badge-err" if estado_raw == "INSUFICIENTE" else "badge-warn")
 
     # Cartões de indicadores quantitativos (com leitura_simples embutida)
+    versao_prod = obter_versao_produto()
     cards_quant: list[str] = []
     resumo_linhas = [
-        f"CICLO Sirius 3.1 — {titulo}",
+        f"CICLO Sirius {versao_prod} — {titulo}",
         f"Estado: {estado_rotulo} | Confiança: {confianca} | Data: {data_ref}",
         f"Cotação: {cot_preco} ({cot_data} {cot_hora}) — Fonte: {cot_fonte}",
     ]
@@ -281,7 +283,7 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{_esc(titulo)} — CICLO Sirius 3.1</title>
+<title>{_esc(titulo)} — CICLO Sirius {_esc(versao_prod)}</title>
 <style>
   :root {{
     --bg: #f6f8fb; --card: #ffffff; --text: #1b2430; --muted: #5a6778; --border: #dce3ec;

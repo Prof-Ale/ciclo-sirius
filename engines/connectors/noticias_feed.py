@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from ..common import json_seguro, parse_datetime
+from ..common import json_seguro, obter_versao_produto, parse_datetime
 from .base import ConectorErro, Fetcher, agora_utc, evidencia, fetch_http as _base_fetch_http
 
 fetch_http = _base_fetch_http
@@ -30,7 +30,7 @@ FUSO_BRT = timezone(timedelta(hours=-3))
 HEADERS_RSS: dict[str, str] = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CICLO/3.1"
+        f"(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 CICLO/{obter_versao_produto()}"
     ),
     "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
     "Accept-Encoding": "gzip, identity",

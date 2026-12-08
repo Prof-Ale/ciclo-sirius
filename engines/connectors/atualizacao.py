@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ..common import obter_versao_produto
 from .base import ConectorErro, Fetcher, fetch_http as _base_fetch_http
 
 fetch_http = _base_fetch_http
@@ -38,7 +39,7 @@ def verificar_atualizacao(
     base = Path(raiz) if raiz is not None else ROOT_PADRAO
     local = _ler_json_seguro(base / "versao.json")
     cfg = _ler_json_seguro(base / "config_atualizacao.json")
-    versao_local = str(local.get("versao") or "3.1.0")
+    versao_local = str(local.get("versao") or obter_versao_produto(base))
     url_versao = str(cfg.get("url_versao") or "").strip()
 
     if not url_versao or "SEU-USUARIO" in url_versao or "SEU-REPOSITORIO" in url_versao:

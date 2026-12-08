@@ -141,8 +141,8 @@ Nas linhas que combinam EV e CHK-02, o **contrato** (schema com exemplos rejeita
 
 - `python3 tools/check_specs.py` retorna OK.
 - Nenhum requisito está PLANEJADO. Requisito S2 sem caso EV está VERIFICADO (testes verdes); com caso EV fica ESPECIFICADO até a execução no plugin real.
-- A suíte de testes passa (o verificador a executa).
-- Os casos de comportamento EV estão prontos para execução no ambiente do plugin (resultado ainda **não** registrado).
+- A suíte de testes passa (191 testes automáticos executados pelo verificador, contabilizando aprovados, ignorados e falhas).
+- Os 20 casos de comportamento (`EV-01` a `EV-20`) aguardam execução registrada no ambiente real do agente (resultado ainda **não** registrado).
 
 ## 8. Como acrescentar um caso histórico real (HT-02)
 

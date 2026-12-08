@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableDelayedExpansion
 chcp 65001 >nul
-title Instalador CICLO Sirius 3.1
+title Instalador CICLO Sirius 3.2.1
 
 set "CICLO_PYTHON="
 for %%P in (

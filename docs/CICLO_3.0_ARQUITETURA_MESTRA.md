@@ -1,7 +1,7 @@
 # CICLO 3.0 — Arquitetura Mestra
 
 **Versão do documento:** 1.0 (entrega 1 de 2) · **Estado do sistema:** nível de prontidão CRL-1 (ver `07_PRONTIDAO_GATES.md`)
-**Linhagem:** CICLO v2 (baseline preservado em `baseline-v2/`) → CICLO 3.0
+**Linhagem:** CICLO v2 → CICLO 3.0 → CICLO Sirius 3.2.1 *(baselines históricas `v2` e `3.2.0` preservadas como snapshots/tags fora do ZIP de distribuição runtime)*
 
 > Ferramenta de pesquisa e apoio à decisão. Não é consultoria nem recomendação de investimento, não executa ordens, e não substitui a avaliação individual do investidor.
 

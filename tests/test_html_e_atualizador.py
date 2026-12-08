@@ -129,10 +129,12 @@ class AtualizadorEGuia(unittest.TestCase):
             (destino / "memoria" / "minha_ficha.json").write_text('{"ticker": "PETR4"}', encoding="utf-8")
             (destino / "config_atualizacao.json").write_text('{"url_zip": "https://exemplo/meu.zip"}', encoding="utf-8")
 
-            # ZIP simulando download do GitHub (com subpasta raiz ciclo-main/)
+            # ZIP simulando download do GitHub (com subpasta raiz ciclo-main/ + versao.json + python válido)
             zip_path = Path(tmp) / "release.zip"
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                zf.writestr("ciclo-main/engines/versao.txt", "nova-3.1")
+                zf.writestr("ciclo-main/versao.json", '{"versao": "3.2.1"}')
+                zf.writestr("ciclo-main/engines/versao.txt", "nova-3.2.1")
+                zf.writestr("ciclo-main/engines/ok.py", "X = 1\n")
                 zf.writestr("ciclo-main/skills/skill_nova.md", "ok")
                 zf.writestr("ciclo-main/docs/doc_novo.md", "ok")
 
@@ -144,12 +146,41 @@ class AtualizadorEGuia(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             # Pastas do sistema atualizadas
-            self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-3.1")
+            self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-3.2.1")
             self.assertEqual((destino / "skills" / "skill_nova.md").read_text(encoding="utf-8"), "ok")
             # Dados locais do usuário preservados intactos
             self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"SQLITE_DADOS_USUARIO")
             self.assertEqual((destino / "memoria" / "minha_ficha.json").read_text(encoding="utf-8"), '{"ticker": "PETR4"}')
             self.assertIn("https://exemplo/meu.zip", (destino / "config_atualizacao.json").read_text(encoding="utf-8"))
+
+            # Rollback 1: ZIP com erro de sintaxe Python reprova no smoke test antes de tocar na instalação
+            zip_ruim = Path(tmp) / "quebrado.zip"
+            with zipfile.ZipFile(zip_ruim, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("ciclo-main/versao.json", '{"versao": "9.0.0"}')
+                zf.writestr("ciclo-main/engines/quebrado.py", "def sintaxe_invalida(:\n")
+                zf.writestr("ciclo-main/engines/versao.txt", "corrompida")
+            p_smoke = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(ROOT / "atualizar.ps1"),
+                 "-OrigemZip", str(zip_ruim), "-PastaDestino", str(destino)],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_smoke.returncode, 0)
+            self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-3.2.1")
+            self.assertFalse((destino / "_staging_update").exists())
+
+            # Rollback 2: falha simulada durante a promoção restaura _backup_update automaticamente
+            p_rb = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(ROOT / "atualizar.ps1"),
+                 "-OrigemZip", str(zip_path), "-PastaDestino", str(destino), "-SimularFalhaPromocao"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_rb.returncode, 0)
+            self.assertIn("ROLLBACK", p_rb.stdout)
+            self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-3.2.1")
+            self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"SQLITE_DADOS_USUARIO")
+            self.assertFalse((destino / "_backup_update").exists())
 
     def test_aviso_automatico_de_atualizacao_e_banner_html(self):
         from engines.connectors import atualizacao

@@ -6,7 +6,9 @@ A saída de erro é sempre um JSON {"erro": "...", "tipo": "..."} no stdout, par
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -14,7 +16,61 @@ from typing import Any
 
 from . import (audit_engine, causal_engine, fundamental_engine, memory_engine, quant_engine, report_engine,
                scenario_engine, source_validator)
-from .common import CicloErro, VERSAO, json_seguro, ler_serie_arquivo, parse_data
+from .common import CicloErro, VERSAO, VERSAO_MOTORES, json_seguro, ler_serie_arquivo, obter_versao_produto, parse_data
+
+_ROOT = Path(__file__).resolve().parent.parent
+ESPECIALISTAS_CATALOGO: dict[str, tuple[str, str, str]] = {
+    "bancos-seguradoras": ("Bancos e Seguradoras", "bancos-seguradoras.md", "banco"),
+    "varejo-consumo": ("Varejo e Consumo", "varejo-consumo.md", "varejo"),
+    "commodities-estatais": ("Commodities e Estatais", "commodities-estatais.md", "commodity"),
+    "fiis": ("Fundos Imobiliários (FIIs)", "fiis.md", "fii"),
+    "etfs-bdrs": ("ETFs e BDRs", "etfs-bdrs.md", "etf"),
+}
+_BANCOS_TK = {"ITUB4", "ITUB3", "BBDC4", "BBDC3", "BBAS3", "SANB11", "BPAC11", "BBSE3", "CXSE3"}
+_VAREJO_TK = {"MGLU3", "LREN3", "RADL3", "BHIA3", "ASAI3", "AMER3", "PETZ3", "SOMA3"}
+_COMMODITIES_TK = {"PETR4", "PETR3", "VALE3", "SUZB3", "GGBR4", "CSNA3", "USIM5", "PRIO3", "CMIG4", "ELET3", "CPLE6"}
+
+
+def carregar_especialista(ticker: str | None, escolha: str = "auto") -> dict[str, Any]:
+    """Resolve e carrega o guia especialista setorial em skills/ciclo-core/references/especialistas/ com SHA-256."""
+    tk = (ticker or "").strip().upper().removesuffix(".SA")
+    slug = escolha.strip().lower() if escolha else "auto"
+    if slug == "auto":
+        if tk.endswith("11") and tk not in {"SANB11", "BPAC11", "TAEE11", "KLBN11", "BOVA11", "IVVB11", "SMAL11"}:
+            slug = "fiis"
+        elif tk in {"BOVA11", "IVVB11", "SMAL11"} or tk.endswith(("34", "35", "39")):
+            slug = "etfs-bdrs"
+        elif tk in _BANCOS_TK:
+            slug = "bancos-seguradoras"
+        elif tk in _VAREJO_TK:
+            slug = "varejo-consumo"
+        elif tk in _COMMODITIES_TK:
+            slug = "commodities-estatais"
+        else:
+            slug = "varejo-consumo"
+    if slug not in ESPECIALISTAS_CATALOGO:
+        raise CicloErro(f"especialista inválido: {escolha!r} (use auto ou {sorted(ESPECIALISTAS_CATALOGO)})")
+
+    titulo, arquivo, classe = ESPECIALISTAS_CATALOGO[slug]
+    caminho = _ROOT / "skills/ciclo-core/references/especialistas" / arquivo
+    texto = caminho.read_text(encoding="utf-8") if caminho.is_file() else ""
+    digest = hashlib.sha256(texto.encode("utf-8")).hexdigest() if texto else None
+
+    obrigatorias: list[str] = []
+    if "## Métricas obrigatórias" in texto:
+        bloco = texto.split("## Métricas obrigatórias", 1)[1].split("\n## ", 1)[0]
+        obrigatorias = [re.sub(r"^-\s*\*\*|\*\*:.*$", "", l.strip()).strip("- ") for l in bloco.splitlines() if l.strip().startswith("-")]
+    proibidas = list(audit_engine.METRICAS_PROIBIDAS_POR_CLASSE.get(classe, ()))
+
+    return {
+        "slug": slug,
+        "titulo": titulo,
+        "classe_auditoria": classe,
+        "arquivo": f"skills/ciclo-core/references/especialistas/{arquivo}",
+        "sha256": digest,
+        "metricas_obrigatorias": obrigatorias,
+        "metricas_proibidas": proibidas,
+    }
 
 
 def _json(caminho: str) -> Any:
@@ -90,6 +146,7 @@ def executar_pipeline(
     feeds: list[dict[str, str]] | None = None,
     saida: str | None = None,
     incluir_cvm: bool = False,
+    especialista: str = "auto",
     fetch_b3=None,
     fetch_bcb=None,
     fetch_noticias=None,
@@ -178,9 +235,11 @@ def executar_pipeline(
         evidencias_todas.append(copia)
     validacao_geral = source_validator.validar_fontes(evidencias_todas, cap.date().isoformat(), "noticia")
 
+    versao_prod = obter_versao_produto()
     bundle: dict[str, Any] = {
-        "pipeline": "ciclo_sirius_3.1",
-        "versao_motores": VERSAO,
+        "pipeline": f"ciclo_sirius_{versao_prod}",
+        "versao_produto": versao_prod,
+        "versao_motores": VERSAO_MOTORES,
         "modo": modo,
         "capturado_em": cap.isoformat(),
         "janela_horas_noticias": janela_horas,
@@ -212,6 +271,11 @@ def executar_pipeline(
             "avisos": ativo_res["avisos"],
         }
         bundle["quant"] = quant_res
+        esp_info = carregar_especialista(ativo_res["ticker"], especialista)
+        esp_info["validacao_f21"] = audit_engine.validar_bundle_especialista(
+            esp_info["classe_auditoria"], fundamental_res
+        )
+        bundle["especialista_aplicado"] = esp_info
         if cvm_res is not None:
             bundle["cvm"] = {
                 "tipo_doc": cvm_res["tipo_doc"],
@@ -242,7 +306,10 @@ def main(argv: list[str] | None = None) -> int:
             _s.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
             pass
-    ap = argparse.ArgumentParser(prog="python3 -m engines", description=f"CICLO 3.0 motores v{VERSAO}")
+    ap = argparse.ArgumentParser(
+        prog="python3 -m engines",
+        description=f"CICLO Sirius {obter_versao_produto()} (motores v{VERSAO_MOTORES})",
+    )
     sp = ap.add_subparsers(dest="cmd", required=True)
 
     q = sp.add_parser("quant", help="métricas quantitativas")
@@ -316,6 +383,9 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--janela-horas", type=float, default=24.0, help="janela de notícias em horas (padrão 24)")
     pl.add_argument("--corte", help="data/hora de corte AAAA-MM-DDTHH:MM:SS para notícias")
     pl.add_argument("--feeds", help="arquivo JSON opcional de feeds RSS/Atom")
+    pl.add_argument("--especialista", default="auto",
+                    choices=["auto", "bancos-seguradoras", "varejo-consumo", "commodities-estatais", "fiis", "etfs-bdrs"],
+                    help="guia especialista setorial (padrão auto)")
     pl.add_argument("--incluir-cvm", action="store_true", help="extrai DFP/ITR oficial da CVM e calcula indicadores fundamentalistas")
     pl.add_argument("--saida", help="caminho JSON para salvar o bundle consolidado")
     pl.add_argument("--html", help="caminho para salvar relatório visual HTML autocontido")
@@ -336,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     pm.add_argument("--pregoes", type=int, default=252, help="janela de busca de cotações B3")
     pm.add_argument("--desfecho", choices=["CONFIRMADA", "INVALIDADA", "EM_ANDAMENTO", "INCONCLUSIVA"])
     pm.add_argument("--motivo", help="justificativa explícita quando --desfecho for informado")
+    pm.add_argument("--forcar", action="store_true", help="grava nova avaliação mesmo que já exista uma na mesma data")
 
     sp.add_parser("checar-atualizacao", help="verifica se há nova versão disponível no GitHub")
 
@@ -467,6 +538,7 @@ def main(argv: list[str] | None = None) -> int:
                 feeds=feeds_cfg,
                 saida=p.saida,
                 incluir_cvm=p.incluir_cvm,
+                especialista=p.especialista,
             )
             if p.html:
                 html_doc = report_engine.renderizar_html(bundle)
@@ -502,6 +574,7 @@ def main(argv: list[str] | None = None) -> int:
                     pregoes=p.pregoes,
                     desfecho_forcado=p.desfecho,
                     motivo_desfecho=p.motivo,
+                    forcar=p.forcar,
                 ))
         elif p.cmd == "checar-atualizacao":
             _out(_verificar_atualizacao_segura())

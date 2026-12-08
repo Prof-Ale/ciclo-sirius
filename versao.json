@@ -1,5 +1,5 @@
 {
-  "versao": "3.2.0",
+  "versao": "3.2.1",
   "data": "2026-12-08",
-  "notas": "CICLO Sirius 3.2: Extrator CVM (ITR/DFP) com cache, motor fundamental_engine, 5 especialistas setoriais, Pós-Mortem determinístico e Painel Web Local (ABRIR_PAINEL.bat)."
+  "notas": "CICLO Sirius 3.2.1: consolidação de auditoria (P1/P2/P3) — Pós-Mortem idempotente e sem viés intradiário, proteção CSRF 403, pré-checagem honesta, atualizador transacional com rollback, especialista setorial integrado ao pipeline, versão única e glossário interativo."
 }

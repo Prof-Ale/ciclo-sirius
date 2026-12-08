@@ -17,6 +17,7 @@ from ..common import DadoInsuficiente, json_seguro
 from .base import ConectorErro, Fetcher, agora_utc, evidencia, fetch_http
 
 BASE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{simbolo}?range={faixa}&interval=1d&events=div,splits"
+PROVENIENCIA_B3 = "Cotações de ativos listados na B3 (via Yahoo Finance — fonte secundária de mercado)"
 FUSO_BRT = timezone(timedelta(hours=-3))
 TICKER_RE = re.compile(r"^[A-Z0-9\^][A-Z0-9.\-]{1,15}$")
 
@@ -155,7 +156,7 @@ def _extrair_ultima_cotacao(
         "data": dt.date().isoformat(),
         "horario": dt.strftime("%H:%M:%S"),
         "timestamp_iso": dt.isoformat(),
-        "fonte": f"Yahoo Finance ({bolsa}) — {url}",
+        "fonte": f"{PROVENIENCIA_B3} [{bolsa}] — {url}",
     }
 
 

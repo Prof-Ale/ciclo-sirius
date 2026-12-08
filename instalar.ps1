@@ -123,7 +123,7 @@ function Achar-Antigravity {
 }
 
 Clear-Host
-Say "=== Instalador CICLO Sirius 3.1 ===" Cyan
+Say "=== Instalador CICLO Sirius 3.2.1 ===" Cyan
 Say ""
 Say "Vou fazer o seguinte neste computador:"
 Say "  1. Verificar se existe Python 3.10 ou superior (real, fora de WindowsApps). Se nao existir, baixar e instalar (so para o seu usuario)."
@@ -175,12 +175,29 @@ $t = Py -c "import jsonschema; print('ok')" 2>$null
 if ($t -ne 'ok') { Falha "Nao consegui instalar o componente jsonschema (precisa de internet)." }
 Say "Componente instalado." Green
 
-# ---- 3. copiar
+# ---- 3. copiar (limpeza controlada das pastas gerenciadas preservando *.db, memoria/, fichas/ e config_atualizacao.json)
 Say ""; Say "[3/4] Copiando o CICLO para $Alvo ..." Cyan
 if ((Resolve-Path $Origem).Path -ne (Resolve-Path -ErrorAction SilentlyContinue $Alvo).Path) {
     New-Item -ItemType Directory -Force -Path $Alvo | Out-Null
-    & robocopy $Origem $Alvo /E /XD __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { Falha "Falha ao copiar os arquivos (robocopy codigo $LASTEXITCODE)." }
+    $PastasGerenciadas = @('skills', 'engines', 'schemas', 'tests', 'tools', 'evals', 'docs')
+    foreach ($p in $PastasGerenciadas) {
+        $srcDir = Join-Path $Origem $p
+        $dstDir = Join-Path $Alvo $p
+        if (Test-Path $srcDir) {
+            if (Test-Path $dstDir) { Remove-Item -Path $dstDir -Recurse -Force }
+            & robocopy $srcDir $dstDir /E /XD __pycache__ .cache_cvm /NFL /NDL /NJH /NJS /NP | Out-Null
+            if ($LASTEXITCODE -ge 8) { Falha "Falha ao copiar a pasta $p (robocopy codigo $LASTEXITCODE)." }
+        }
+    }
+    $ArqsRaiz = @('versao.json', 'COMECE_AQUI.md', 'GUIA_DE_INSTALACAO_E_USO.md', 'README.md', 'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1', 'ATUALIZAR.bat', 'atualizar.ps1', 'ABRIR_PAINEL.bat')
+    foreach ($f in $ArqsRaiz) {
+        $srcF = Join-Path $Origem $f
+        if (Test-Path $srcF) { Copy-Item -Path $srcF -Destination (Join-Path $Alvo $f) -Force }
+    }
+    $cfgDst = Join-Path $Alvo 'config_atualizacao.json'
+    if (-not (Test-Path $cfgDst) -and (Test-Path (Join-Path $Origem 'config_atualizacao.json'))) {
+        Copy-Item -Path (Join-Path $Origem 'config_atualizacao.json') -Destination $cfgDst -Force
+    }
 }
 $bat = Join-Path $Alvo 'VERIFICAR.bat'
 $pyCmd = if ($py.Pre.Count -gt 0) { "`"$($py.Exe)`" $($py.Pre -join ' ')" } else { "`"$($py.Exe)`"" }
@@ -194,7 +211,7 @@ $pyCmd = if ($py.Pre.Count -gt 0) { "`"$($py.Exe)`" $($py.Pre -join ' ')" } else
 $batPainel = Join-Path $Alvo 'ABRIR_PAINEL.bat'
 @(
     '@echo off', 'chcp 65001 >nul', 'set PYTHONUTF8=1', 'cd /d "%~dp0"',
-    'title Painel CICLO Sirius 3.2',
+    'title Painel CICLO Sirius 3.2.1',
     "$pyCmd -m engines.ui_server",
     'pause'
 ) | Out-File $batPainel -Encoding ascii
