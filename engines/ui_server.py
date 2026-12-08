@@ -215,21 +215,26 @@ PAGINA_HTML = """<!DOCTYPE html>
   .panel.active { display: block; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px;
           padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);
-          min-width: 0; overflow: hidden; box-sizing: border-box; }
+          min-width: 0; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; box-sizing: border-box; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   input[type=text], select { padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; }
   button.btn { cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: #fff;
                padding: 9px 15px; border-radius: 8px; font-weight: 600; font-size: 0.9rem; }
   button.btn-sec { background: #fff; color: var(--accent); }
   button.btn:disabled { opacity: 0.6; cursor: wait; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-top: 12px; }
-  .grid > *, .ind { min-width: 0; overflow: hidden; box-sizing: border-box; }
-  .ind { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fcfdff; }
-  .card-head, .ind-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; font-weight: 700; margin-bottom: 6px; }
-  .ind-nome { color: #334155; font-size: 0.9rem; overflow-wrap: anywhere; }
-  .ind-val { color: #0f172a; font-size: 1.02rem; white-space: nowrap; }
-  .ind-sub { font-size: 0.85rem; color: #334155; margin: 2px 0 6px; overflow-wrap: anywhere; }
-  .simples-box { margin: 6px 0 0; padding: 8px 10px; background: var(--simples-bg); border-left: 4px solid var(--simples-border); border-radius: 6px; font-size: 0.9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; margin-top: 12px; }
+  .grid > *, .ind { min-width: 0; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; box-sizing: border-box; }
+  .ind { border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: #fcfdff;
+         display: flex; flex-direction: column; gap: 6px; }
+  .ind-titulo { color: var(--muted); font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+                letter-spacing: 0.04em; line-height: 1.3; overflow-wrap: anywhere; }
+  .ind-valor-bloco { display: flex; flex-direction: column; gap: 4px; }
+  .ind-val { color: #0f172a; font-size: 1.35rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+  .ind-sub { font-size: 0.84rem; color: #334155; line-height: 1.4; overflow-wrap: anywhere; }
+  .ind-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .sub-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; background: #f1f5f9;
+               border: 1px solid var(--border); font-size: 0.8rem; color: #334155; }
+  .simples-box { margin: 2px 0 0; padding: 8px 10px; background: var(--simples-bg); border-left: 4px solid var(--simples-border); border-radius: 6px; font-size: 0.9rem; }
   .tecnico-box { margin: 6px 0 0; font-size: 0.84rem; color: var(--muted); }
   body.modo-simples .tecnico-box { display: none; }
   body.modo-tecnico .simples-box { opacity: 0.72; }
@@ -426,17 +431,18 @@ document.getElementById("btn-radar").addEventListener("click", async () => {
 const ROTULOS = {
   retorno: "Retorno Acumulado",
   volatilidade_anualizada: "Volatilidade Anualizada",
-  drawdown_maximo: "Queda Máxima (Drawdown)",
+  drawdown: "Drawdown Máximo",
+  drawdown_maximo: "Drawdown Máximo",
   beta: "Beta (vs. Ibovespa)",
-  sma_21: "Média Móvel 21d (SMA)",
-  sma_50: "Média Móvel 50d (SMA)",
-  sma_200: "Média Móvel 200d (SMA)",
+  sma_21: "SMA 21",
+  sma_50: "SMA 50",
+  sma_200: "SMA 200",
   rsi_14: "RSI (14)",
   macd: "MACD (12, 26, 9)",
   margens: "Margens Operacionais (CVM)",
-  alavancagem: "Endividamento e Liquidez (CVM)",
-  roe: "Retorno sobre Património — ROE (CVM)",
-  p_vp: "Preço / Valor Patrimonial — P/VP (CVM)"
+  alavancagem: "Alavancagem e Caixa (CVM)",
+  roe: "ROE (CVM)",
+  p_vp: "P/VP (CVM)"
 };
 
 function fmtNumBr(x, casas = 2, sinal = false) {
@@ -456,60 +462,69 @@ function fmtMoedaBr(v) {
   return `${s}R$ ${fmtNumBr(a)}`;
 }
 
-function fmtIndicadorHumano(chave, item) {
-  const val = item ? item.valor : null;
-  const un = (item && item.unidade) || "";
-  if (val && typeof val === "object") {
-    if ("drawdown_pct" in val) {
-      return { dest: `${fmtNumBr(val.drawdown_pct)}%`, sub: `Pico: ${val.pico ?? "-"} · Vale: ${val.vale ?? "-"}` };
+function formatarValorIndicador(indicador, valor, unidade) {
+  const chave = String(indicador || "").toLowerCase();
+  const un = unidade || "";
+  if (valor && typeof valor === "object") {
+    if (chave === "drawdown" || chave === "drawdown_maximo" || "drawdown_pct" in valor) {
+      return { dest: `${fmtNumBr(valor.drawdown_pct)}%`, sub: `Pico: ${valor.pico ?? "-"} · Vale: ${valor.vale ?? "-"}`, badges: [] };
     }
-    if ("macd" in val && "sinal" in val) {
-      return { dest: fmtNumBr(val.macd), sub: `Sinal: ${fmtNumBr(val.sinal)} · Hist.: ${fmtNumBr(val.histograma)}` };
+    if (chave === "macd" || ("macd" in valor && "sinal" in valor)) {
+      return { dest: fmtNumBr(valor.macd), sub: `Sinal: ${fmtNumBr(valor.sinal)} · Hist.: ${fmtNumBr(valor.histograma)}`, badges: [] };
     }
-    if ("beta" in val) {
-      const alfa = Number(val.alfa_diario || 0) * 100;
-      return { dest: fmtNumBr(val.beta), sub: `R²: ${fmtNumBr(val.r2)} · Alfa diário: ${fmtNumBr(alfa, 2, true)}%` };
+    if (chave === "beta" || "beta" in valor) {
+      const alfa = Number(valor.alfa_diario || 0) * 100;
+      return { dest: fmtNumBr(valor.beta), sub: `R²: ${fmtNumBr(valor.r2)} · Alfa diário: ${fmtNumBr(alfa, 2, true)}%`, badges: [] };
     }
-    if ("margem_bruta_pct" in val || "margem_liquida_pct" in val) {
-      const mb = val.margem_bruta_pct !== null && val.margem_bruta_pct !== undefined ? `${fmtNumBr(val.margem_bruta_pct)}%` : "N/D";
-      const me = val.margem_ebit_pct !== null && val.margem_ebit_pct !== undefined ? `${fmtNumBr(val.margem_ebit_pct)}%` : "N/D";
-      const ml = val.margem_liquida_pct !== null && val.margem_liquida_pct !== undefined ? `${fmtNumBr(val.margem_liquida_pct)}%` : "N/D";
-      return { dest: `Líq.: ${ml}`, sub: `Bruta: ${mb} · EBIT: ${me} · Líquida: ${ml}` };
+    if (chave === "margens" || "margem_bruta_pct" in valor || "margem_liquida_pct" in valor) {
+      const mb = valor.margem_bruta_pct !== null && valor.margem_bruta_pct !== undefined ? `${fmtNumBr(valor.margem_bruta_pct)}%` : "N/D";
+      const me = valor.margem_ebit_pct !== null && valor.margem_ebit_pct !== undefined ? `${fmtNumBr(valor.margem_ebit_pct)}%` : "N/D";
+      const ml = valor.margem_liquida_pct !== null && valor.margem_liquida_pct !== undefined ? `${fmtNumBr(valor.margem_liquida_pct)}%` : "N/D";
+      return { dest: `Líq.: ${ml}`, sub: `Bruta: ${mb} · EBIT: ${me} · Líquida: ${ml}`, badges: [] };
     }
-    if ("divida_liquida" in val) {
-      const dl = fmtMoedaBr(val.divida_liquida);
+    if (chave === "alavancagem" || "divida_liquida" in valor) {
+      const dl = fmtMoedaBr(valor.divida_liquida);
       const pts = [
-        `Dív. Bruta: ${fmtMoedaBr(val.divida_bruta)}`,
-        `Caixa: ${fmtMoedaBr(val.caixa_equivalentes)}`,
+        `Dív. Bruta: ${fmtMoedaBr(valor.divida_bruta)}`,
+        `Caixa: ${fmtMoedaBr(valor.caixa_equivalentes)}`,
         `Dív. Líquida: ${dl}`
       ];
-      if (val.divida_liquida_ebitda !== null && val.divida_liquida_ebitda !== undefined) {
-        pts.push(`Dív. Líq./EBITDA: ${fmtNumBr(val.divida_liquida_ebitda)}x`);
+      if (valor.divida_liquida_ebitda !== null && valor.divida_liquida_ebitda !== undefined) {
+        pts.push(`Dív. Líq./EBITDA: ${fmtNumBr(valor.divida_liquida_ebitda)}x`);
       }
-      if (val.divida_liquida_pl !== null && val.divida_liquida_pl !== undefined) {
-        pts.push(`Dív. Líq./PL: ${fmtNumBr(Number(val.divida_liquida_pl) * 100)}%`);
+      if (valor.divida_liquida_pl !== null && valor.divida_liquida_pl !== undefined) {
+        pts.push(`Dív. Líq./PL: ${fmtNumBr(Number(valor.divida_liquida_pl) * 100)}%`);
       }
-      return { dest: dl, sub: pts.join(" · ") };
+      return { dest: dl, sub: pts.join(" · "), badges: [] };
     }
-    if ("p_vp" in val) {
-      const pvp = val.p_vp !== null && val.p_vp !== undefined ? `${fmtNumBr(val.p_vp)}x` : "N/D";
-      return { dest: pvp, sub: `VPA: R$ ${fmtNumBr(val.vpa)} · Cotação: R$ ${fmtNumBr(val.cotacao)}` };
+    if (chave === "p_vp" || "p_vp" in valor) {
+      const pvp = valor.p_vp !== null && valor.p_vp !== undefined ? `${fmtNumBr(valor.p_vp)}x` : "N/D";
+      return { dest: pvp, sub: `VPA: R$ ${fmtNumBr(valor.vpa)} · Cotação: R$ ${fmtNumBr(valor.cotacao)}`, badges: [] };
     }
-    return { dest: "—", sub: Object.entries(val).map(([k, v]) => `${k}: ${typeof v === "number" ? fmtNumBr(v) : v}`).join(" · ") };
+    const badges = Object.entries(valor).map(([k, v]) => {
+      const rot = k.replace(/_/g, " ");
+      const vf = typeof v === "number" ? fmtNumBr(v) : (v === null || v === undefined ? "N/D" : String(v));
+      return `${rot}: ${vf}`;
+    });
+    return { dest: "", sub: "", badges };
   }
-  if (val === null || val === undefined) return { dest: "N/D", sub: "" };
-  if (un === "%") return { dest: `${fmtNumBr(val)}%`, sub: "" };
-  if (un === "% a.a.") return { dest: `${fmtNumBr(val)}% a.a.`, sub: "" };
-  if (un === "preço") return { dest: `R$ ${fmtNumBr(val)}`, sub: "" };
-  if (un === "0-100") return { dest: fmtNumBr(val), sub: "Escala 0 a 100" };
-  return { dest: `${fmtNumBr(val)} ${un}`.trim(), sub: "" };
+  if (valor === null || valor === undefined) return { dest: "N/D", sub: "", badges: [] };
+  if (un === "%") return { dest: `${fmtNumBr(valor)}%`, sub: "", badges: [] };
+  if (un === "% a.a.") return { dest: `${fmtNumBr(valor)}% a.a.`, sub: "", badges: [] };
+  if (un === "preço") return { dest: `R$ ${fmtNumBr(valor)}`, sub: "", badges: [] };
+  if (un === "0-100") return { dest: fmtNumBr(valor), sub: "Escala 0 a 100", badges: [] };
+  return { dest: `${fmtNumBr(valor)} ${un}`.trim(), sub: "", badges: [] };
 }
 
 function renderCardIndicador(k, v) {
   const rotulo = ROTULOS[k.toLowerCase()] || k.replace(/_/g, " ").toUpperCase();
-  const { dest, sub } = fmtIndicadorHumano(k, v);
+  const { dest, sub, badges } = formatarValorIndicador(k, v ? v.valor : null, v ? v.unidade : "");
+  const valHtml = dest ? `<div class="ind-val">${esc(dest)}</div>` : "";
   const subHtml = sub ? `<div class="ind-sub">${esc(sub)}</div>` : "";
-  return `<div class="ind"><div class="card-head ind-head"><span class="ind-nome">${esc(rotulo)}</span><span class="ind-val">${esc(dest)}</span></div>${subHtml}<p class="simples-box">${esc(v.leitura_simples || "")}</p><p class="tecnico-box">${esc(v.metodo || "")}</p></div>`;
+  const badgesHtml = badges && badges.length
+    ? `<div class="ind-badges">${badges.map(b => `<span class="sub-badge">${esc(b)}</span>`).join("")}</div>`
+    : "";
+  return `<div class="ind"><div class="ind-titulo">${esc(rotulo)}</div><div class="ind-valor-bloco">${valHtml}${subHtml}${badgesHtml}</div><p class="simples-box">${esc((v && v.leitura_simples) || "")}</p><p class="tecnico-box">${esc((v && v.metodo) || "")}</p></div>`;
 }
 
 document.getElementById("btn-analisar").addEventListener("click", async () => {
@@ -602,7 +617,7 @@ async function rodarPostMortem(id) {
         "Content-Type": "application/json",
         "X-CICLO-Origem": "painel-local"
       },
-      body: JSON.stringify({ id: id })
+      body: '{"id":' + Number(id) + '}'
     });
     const d = await r.json();
     if (d.erro) throw new Error(d.erro);

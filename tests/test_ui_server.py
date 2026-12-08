@@ -177,19 +177,25 @@ class UiServerTests(unittest.TestCase):
         m5 = next(i for i in pre_banco["itens"] if i["codigo"] == "M5")
         self.assertEqual(m5["status"], "FALHOU")
 
-        # Glossário interativo, formatador humano (sem JSON.stringify nos cartões) e CSS blindado na UI
+        # Glossário interativo, formatador humano (zero JSON.stringify na UI) e CSS/layout empilhado blindado
         st, html = self._call("GET", "/")
         self.assertEqual(st, 200)
         self.assertIn("Modo Simples / Modo Técnico", html)
         self.assertIn("Dicionário Rápido de Termos", html)
         self.assertIn("busca-dic", html)
         self.assertIn("fonte secundária de mercado", html)
-        self.assertNotIn("JSON.stringify(v.valor)", html)
-        self.assertIn("fmtIndicadorHumano", html)
-        self.assertIn("min-width: 0; overflow: hidden; box-sizing: border-box;", html)
-        self.assertIn("white-space: nowrap;", html)
+        self.assertNotIn("JSON.stringify", html)
+        self.assertIn("formatarValorIndicador", html)
+        self.assertIn("minmax(min(100%, 280px), 1fr)", html)
+        self.assertIn("min-width: 0; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; box-sizing: border-box;", html)
+        self.assertIn("ind-titulo", html)
+        self.assertIn("ind-valor-bloco", html)
+        self.assertIn("sub-badge", html)
+        self.assertIn("Drawdown Máximo", html)
+        self.assertIn("SMA 21", html)
         self.assertIn("Margens Operacionais (CVM)", html)
-        self.assertIn("Endividamento e Liquidez (CVM)", html)
+        self.assertIn("Alavancagem e Caixa (CVM)", html)
+        self.assertIn("ROE (CVM)", html)
 
         # HTML exportado por /api/analisar não contém chaves JSON brutas
         st_an, body_an = self._call("GET", "/api/analisar?ticker=MGLU3&especialista=auto&incluir_cvm=1")
