@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from .audit_engine import auditar_ficha
-from .common import FichaInvalida, envelope, json_seguro, parse_data
+from .common import FichaInvalida, envelope, json_seguro, obter_versao_produto, parse_data
 
 MOTOR = "memory_engine"
 PROIBIDAS = {"senha", "password", "token", "api_key", "apikey", "secret", "chave_api", "cpf"}
@@ -96,6 +96,83 @@ class Memoria:
                 (ticker, v, ficha["data_analise"], ficha["estado"], ficha.get("confianca"), corpo,
                  hashlib.sha256(corpo.encode()).hexdigest(), self._agora()))
         return {"ticker": ticker, "versao": v}
+
+    def gravar_resumo_painel(
+        self,
+        *,
+        ticker: str,
+        cotacao_atual: float,
+        data_cotacao: str | None = None,
+        horario_cotacao: str | None = None,
+        especialista: str = "auto",
+        resumo: str = "",
+        invalidacao: str = "",
+        fonte_cotacao: str | None = None,
+    ) -> dict:
+        """Grava no SQLite um resumo provisório enviado pelo Painel Web Local (sempre estado PROVISÓRIO)."""
+        tk = (ticker or "").strip().upper().removesuffix(".SA")
+        if not tk:
+            raise FichaInvalida("ticker é obrigatório para salvar no histórico")
+        try:
+            preco = float(cotacao_atual)
+        except (TypeError, ValueError) as exc:
+            raise FichaInvalida("cotacao_atual deve ser um número positivo") from exc
+        if preco <= 0:
+            raise FichaInvalida("cotacao_atual deve ser maior que zero")
+
+        data_ref = parse_data(data_cotacao).isoformat() if data_cotacao else date.today().isoformat()
+        esp = (especialista or "auto").strip() or "auto"
+        tipo_ativo = "fii" if esp == "fiis" else ("etf" if esp == "etfs-bdrs" else "acao")
+        texto_resumo = (resumo or "").strip() or f"Análise provisória de {tk} salva pelo Painel Local ({esp})."
+        texto_inv = (invalidacao or "").strip() or (
+            "Invalidar tese caso haja deterioração operacional nos demonstrativos CVM ou perda dos fundamentos observados."
+        )
+        ficha = {
+            "versao_ciclo": obter_versao_produto(),
+            "ativo": {"nome": tk, "ticker": tk, "tipo": tipo_ativo},
+            "data_analise": data_ref,
+            "modo": "completo",
+            "nivel_autonomia": "N2",
+            "estado": "PROVISÓRIO",
+            "confianca": "baixa",
+            "preco_referencia": {
+                "valor": round(preco, 4),
+                "data": data_ref,
+                "horario": (horario_cotacao or "").strip() or "17:00",
+                "fonte": fonte_cotacao or "Painel Web Local CICLO Sirius (Yahoo Finance — fonte secundária de mercado)",
+                "fornecido_pelo_usuario": False,
+            },
+            "tese": {"texto": texto_resumo, "horizonte": "medio"},
+            "afirmacoes": [],
+            "previsoes": [],
+            "catalisadores": [],
+            "riscos": ["Análise provisória salva pelo painel; aguarda auditoria adversarial A1–A10 do agente."],
+            "invalidacao": texto_inv,
+            "contradicoes_abertas": [],
+            "lacunas": ["Pendente de auditoria adversarial A1–A10 (ciclo-auditor)."],
+            "rastro": {
+                "buscas_usadas": 0,
+                "orcamento_buscas": 30,
+                "especialista": esp,
+                "origem": "painel_local",
+            },
+            "historico": [{"data": data_ref, "resumo": f"Salvo pelo Painel Web Local ({esp})"}],
+        }
+        grav = self.gravar_ficha(ficha, exigir_consistencia=True)
+        row = self.con.execute(
+            "SELECT id, gravado_em FROM fichas WHERE ticker=? AND versao=?",
+            (grav["ticker"], grav["versao"]),
+        ).fetchone()
+        return {
+            "id": row[0] if row else None,
+            "ticker": grav["ticker"],
+            "versao": grav["versao"],
+            "estado": "PROVISÓRIO",
+            "data_analise": data_ref,
+            "preco_referencia": round(preco, 4),
+            "especialista": esp,
+            "gravado_em": row[1] if row else None,
+        }
 
     def _linha(self, r) -> dict:
         return {"ticker": r[0], "versao": r[1], "data_analise": r[2], "estado": r[3], "confianca": r[4],

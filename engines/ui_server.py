@@ -7,17 +7,21 @@ exportação HTML, cópia para o Gemini e Pós-Mortem de fichas salvas sem abrir
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import threading
+import time
 import urllib.parse
 import webbrowser
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from . import audit_engine, cli, memory_engine, report_engine
+from . import audit_engine, cli, memory_engine, quant_engine, report_engine
 from .common import CicloErro, VERSAO_MOTORES, json_seguro, obter_versao_produto
+from .connectors import b3_cotacoes
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIGENS_PERMITIDAS = ("http://127.0.0.1:8765", "http://localhost:8765")
@@ -38,6 +42,109 @@ ESPECIALISTAS_MAP: dict[str, tuple[str, str]] = {
 _BANCOS = {"ITUB4", "ITUB3", "BBDC4", "BBDC3", "BBAS3", "SANB11", "BPAC11", "BBSE3", "CXSE3"}
 _VAREJO = {"MGLU3", "LREN3", "RADL3", "BHIA3", "ASAI3", "AMER3", "PETZ3", "SOMA3"}
 _COMMODITIES = {"PETR4", "PETR3", "VALE3", "SUZB3", "GGBR4", "CSNA3", "USIM5", "PRIO3", "CMIG4", "ELET3", "CPLE6"}
+
+CESTA_B3_30: tuple[str, ...] = (
+    "VALE3", "PETR4", "ITUB4", "BBDC4", "BBAS3", "WEGE3", "ABEV3", "RENT3", "B3SA3", "ITSA4",
+    "ELET3", "SUZB3", "GGBR4", "RDOR3", "RADL3", "RAIL3", "PRIO3", "EQTL3", "SBSP3", "VIVT3",
+    "LREN3", "MGLU3", "HAPV3", "CSAN3", "JBSS3", "EMBR3", "TOTS3", "UGPA3", "CMIG4", "CPLE6",
+)
+CACHE_RANKING_TTL_SEG = 900
+_RANKING_CACHE_LOCK = threading.Lock()
+_RANKING_CACHE: dict[str, Any] = {"ts": 0.0, "payload": None}
+
+
+def calcular_ranking_semanal(
+    *,
+    cesta: tuple[str, ...] = CESTA_B3_30,
+    janela_pregoes: int = 5,
+    fetch_b3: Any = None,
+    series_por_ticker: dict[str, list[dict[str, Any]]] | None = None,
+    usar_cache: bool = True,
+    forcar: bool = False,
+    agora_mono: Any = None,
+) -> dict[str, Any]:
+    """Calcula as 10 maiores altas e 10 maiores quedas (5 pregões) sobre a cesta fixa de 30 ações líquidas da B3."""
+    relogio = agora_mono or time.monotonic
+    pode_cache = usar_cache and not forcar and fetch_b3 is None and series_por_ticker is None and cesta == CESTA_B3_30
+    if pode_cache:
+        with _RANKING_CACHE_LOCK:
+            cached = _RANKING_CACHE.get("payload")
+            if cached is not None and (relogio() - float(_RANKING_CACHE.get("ts", 0.0))) < CACHE_RANKING_TTL_SEG:
+                copia = dict(cached)
+                copia["cache_hit"] = True
+                return copia
+
+    def _avaliar_ticker(tk: str) -> tuple[dict[str, Any] | None, dict[str, str] | None]:
+        try:
+            if series_por_ticker is not None:
+                serie = series_por_ticker.get(tk) or []
+                if len(serie) < 2:
+                    raise ValueError("série insuficiente no mock")
+                serie_limpa = [{"data": p["data"], "valor": float(p.get("fechamento", p.get("valor")))} for p in serie]
+                ultima_data = str(serie[-1]["data"])
+                ultima_cot = float(serie[-1].get("fechamento", serie[-1].get("valor")))
+            else:
+                dados = b3_cotacoes.serie_historica(tk, pregoes=max(15, janela_pregoes + 5), fetch=fetch_b3)
+                serie = dados.get("serie") or []
+                if len(serie) < 2:
+                    raise ValueError("série histórica insuficiente")
+                serie_limpa = [{"data": p["data"], "valor": float(p["fechamento"])} for p in serie]
+                uc = dados.get("ultima_cotacao") or {}
+                ultima_data = str(uc.get("data") or serie[-1]["data"])
+                ultima_cot = float(uc.get("preco") or serie[-1]["fechamento"])
+            ret = quant_engine.calcular_retorno(serie_limpa, janela=janela_pregoes)
+            return {
+                "ticker": tk,
+                "cotacao": round(ultima_cot, 2),
+                "data": ultima_data,
+                "variacao_5p_pct": round(float(ret["valor"]), 2),
+                "pregoes_usados": int(ret.get("amostra", janela_pregoes)),
+            }, None
+        except Exception as exc:  # noqa: BLE001
+            return None, {"ticker": tk, "erro": str(exc)}
+
+    itens: list[dict[str, Any]] = []
+    falhas: list[dict[str, str]] = []
+    if series_por_ticker is not None or fetch_b3 is not None:
+        for tk in cesta:
+            ok, err = _avaliar_ticker(tk)
+            if ok is not None:
+                itens.append(ok)
+            elif err is not None:
+                falhas.append(err)
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            for ok, err in pool.map(_avaliar_ticker, cesta):
+                if ok is not None:
+                    itens.append(ok)
+                elif err is not None:
+                    falhas.append(err)
+
+    ordenados_desc = sorted(itens, key=lambda x: (-x["variacao_5p_pct"], x["ticker"]))
+    ordenados_asc = sorted(itens, key=lambda x: (x["variacao_5p_pct"], x["ticker"]))
+    payload = {
+        "cesta_nome": "30 ações mais líquidas da B3 (cesta fixa e transparente)",
+        "cesta_total": len(cesta),
+        "cesta_tickers": list(cesta),
+        "ativos_consultados": len(itens),
+        "janela_pregoes": janela_pregoes,
+        "cache_ttl_segundos": CACHE_RANKING_TTL_SEG,
+        "cache_hit": False,
+        "atualizado_em": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "maiores_altas": ordenados_desc[:10],
+        "maiores_quedas": ordenados_asc[:10],
+        "falhas": falhas,
+        "aviso_regulatorio": (
+            f"Termômetro calculado sobre cesta fixa de {len(cesta)} ações líquidas da B3 "
+            f"(retorno acumulado nos últimos {janela_pregoes} pregões via Yahoo Finance — fonte secundária de mercado). "
+            "Oscilação semanal passada não constitui recomendação de compra ou venda nem promessa de retorno futuro."
+        ),
+    }
+    if pode_cache:
+        with _RANKING_CACHE_LOCK:
+            _RANKING_CACHE["ts"] = relogio()
+            _RANKING_CACHE["payload"] = payload
+    return payload
 
 
 def detectar_especialista(ticker: str, escolha: str = "auto") -> dict[str, str]:
@@ -223,6 +330,8 @@ PAGINA_HTML = """<!DOCTYPE html>
   button.btn-sec { background: #fff; color: var(--accent); }
   button.btn:disabled { opacity: 0.6; cursor: wait; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; margin-top: 12px; }
+  .ranking-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 14px; margin-top: 12px; }
+  .ranking-grid > * { min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box; }
   .grid > *, .ind { min-width: 0; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; box-sizing: border-box; }
   .ind { border: 1px solid var(--border); border-radius: 10px; padding: 14px; background: #fcfdff;
          display: flex; flex-direction: column; gap: 6px; }
@@ -283,9 +392,11 @@ PAGINA_HTML = """<!DOCTYPE html>
     <div class="card">
       <div class="row">
         <button id="btn-radar" class="btn" type="button">Rodar Radar 24h</button>
+        <button id="btn-ranking" class="btn btn-sec" type="button">Ver 10 Maiores Altas e 10 Maiores Quedas da Semana</button>
         <span id="radar-status" class="muted">Clique para buscar Selic, IPCA, Dólar, Ibovespa e notícias das últimas 24h.</span>
       </div>
     </div>
+    <div id="ranking-out"></div>
     <div id="radar-out"></div>
   </section>
 
@@ -304,6 +415,7 @@ PAGINA_HTML = """<!DOCTYPE html>
         <label class="muted"><input id="chk-cvm" type="checkbox" checked /> Incluir CVM (ITR/DFP)</label>
         <button id="btn-analisar" class="btn" type="button">Analisar Ativo</button>
         <button id="btn-export-html" class="btn btn-sec" type="button" disabled>Exportar HTML</button>
+        <button id="btn-salvar-hist" class="btn btn-sec" type="button" disabled>Salvar no Histórico</button>
         <button id="btn-copiar" class="btn btn-sec" type="button" disabled>Copiar resumo para o Gemini</button>
       </div>
       <div id="ativo-status" class="muted" style="margin-top:8px;">Pronto para consultar B3, BCB, CVM e notícias filtradas.</div>
@@ -330,11 +442,23 @@ PAGINA_HTML = """<!DOCTYPE html>
 <script>
 let ultimoHtml = "";
 let ultimoResumo = "";
+let ultimaAnalise = null;
 
 const PRE_CHECAGEM_TITULO = "Pré-checagem Automatizada dos Motores (Não substitui a Auditoria Adversarial de 10 Ataques do Agente)";
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function escJsonStr(s) {
+  return '"' + String(s ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\t/g, "\\t") + '"';
+}
+
+function serializarPayloadPlano(obj) {
+  return "{" + Object.entries(obj).map(([k, v]) => {
+    const val = typeof v === "number" && Number.isFinite(v) ? String(v) : (v === null || v === undefined ? "null" : escJsonStr(v));
+    return escJsonStr(k) + ":" + val;
+  }).join(",") + "}";
 }
 
 document.querySelectorAll(".tab").forEach(btn => {
@@ -425,6 +549,53 @@ document.getElementById("btn-radar").addEventListener("click", async () => {
     st.textContent = "Radar 24h atualizado com sucesso.";
   } catch (e) {
     st.textContent = "Erro: " + e.message;
+  }
+});
+
+function analisarDaTabela(ticker) {
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  const tabBtn = document.querySelector('.tab[data-tab="ativo"]');
+  if (tabBtn) tabBtn.classList.add("active");
+  document.getElementById("tab-ativo").classList.add("active");
+  document.getElementById("inp-ticker").value = ticker;
+  document.getElementById("sel-esp").value = "auto";
+  document.getElementById("btn-analisar").click();
+}
+
+function renderTabelaRanking(titulo, itens, clsBadge) {
+  const rows = (itens || []).map(it => {
+    const varTxt = `${fmtNumBr(it.variacao_5p_pct, 2, true)}%`;
+    return `<tr><td><strong>${esc(it.ticker)}</strong></td><td>R$ ${esc(fmtNumBr(it.cotacao))}</td><td><span class="badge ${clsBadge}">${esc(varTxt)}</span></td><td><button class="btn btn-sec" type="button" onclick="analisarDaTabela('${esc(it.ticker)}')">Analisar</button></td></tr>`;
+  }).join("");
+  return `<div class="ind"><div class="ind-titulo">${esc(titulo)}</div><table><thead><tr><th>Ticker</th><th>Cotação</th><th>5 pregões</th><th>Ação</th></tr></thead><tbody>${rows || "<tr><td colspan='4' class='muted'>Sem dados disponíveis.</td></tr>"}</tbody></table></div>`;
+}
+
+document.getElementById("btn-ranking").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-ranking");
+  const st = document.getElementById("radar-status");
+  const out = document.getElementById("ranking-out");
+  btn.disabled = true;
+  st.textContent = "Calculando Termômetro Semanal B3 (cesta de 30 ações líquidas, 5 pregões)...";
+  try {
+    const r = await fetch("/api/ranking-semanal");
+    const d = await r.json();
+    if (d.erro) throw new Error(d.erro);
+    const cacheInfo = d.cache_hit ? "cache 15 min" : "atualizado agora";
+    out.innerHTML = `
+      <div class="card">
+        <h3>Termômetro Semanal da B3 — 5 Pregões <span class="badge b-warn">${esc(d.ativos_consultados)}/${esc(d.cesta_total)} ativos · ${esc(cacheInfo)}</span></h3>
+        <div class="ranking-grid">
+          ${renderTabelaRanking("10 Maiores Altas (5 pregões)", d.maiores_altas, "b-ok")}
+          ${renderTabelaRanking("10 Maiores Quedas (5 pregões)", d.maiores_quedas, "b-err")}
+        </div>
+        <p class="simples-box" style="margin-top:10px;"><strong>Aviso transparente:</strong> ${esc(d.aviso_regulatorio)}</p>
+      </div>`;
+    st.textContent = "Termômetro Semanal da B3 carregado.";
+  } catch (e) {
+    st.textContent = "Erro no Termômetro Semanal: " + e.message;
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -543,7 +714,18 @@ document.getElementById("btn-analisar").addEventListener("click", async () => {
     ultimoHtml = d.html || "";
     const uc = b.ativo?.ultima_cotacao || {};
     ultimoResumo = `CICLO Sirius — ${ticker} | Cotação: R$ ${fmtNumBr(uc.preco)} (${uc.data ?? ""} ${uc.horario ?? ""}) | Especialista: ${d.especialista?.titulo ?? ""}`;
+    ultimaAnalise = {
+      ticker: ticker,
+      cotacao_atual: Number(uc.preco || 0),
+      data_cotacao: uc.data || "",
+      horario_cotacao: uc.horario || "",
+      especialista: d.especialista?.slug || d.especialista?.chave || esp,
+      estado: "PROVISÓRIO",
+      resumo: ultimoResumo,
+      invalidacao: `Revisar tese de ${ticker} caso ocorra deterioração operacional nos demonstrativos CVM ou perda de fundamentos.`
+    };
     document.getElementById("btn-export-html").disabled = !ultimoHtml;
+    document.getElementById("btn-salvar-hist").disabled = !(ultimaAnalise.cotacao_atual > 0);
     document.getElementById("btn-copiar").disabled = false;
 
     const quantCards = Object.entries(b.quant || {}).filter(([,v]) => v && v.valor !== undefined).map(([k, v]) => renderCardIndicador(k, v)).join("");
@@ -573,6 +755,33 @@ document.getElementById("btn-export-html").addEventListener("click", () => {
   a.href = URL.createObjectURL(blob);
   a.download = "relatorio_ciclo.html";
   a.click();
+});
+
+document.getElementById("btn-salvar-hist").addEventListener("click", async () => {
+  if (!ultimaAnalise || !(ultimaAnalise.cotacao_atual > 0)) return;
+  const btn = document.getElementById("btn-salvar-hist");
+  const st = document.getElementById("ativo-status");
+  btn.disabled = true;
+  st.textContent = `Salvando análise de ${ultimaAnalise.ticker} no histórico (ciclo_memoria.db)...`;
+  try {
+    const r = await fetch("/api/historico", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CICLO-Origem": "painel-local"
+      },
+      body: serializarPayloadPlano(ultimaAnalise)
+    });
+    const d = await r.json();
+    if (d.erro) throw new Error(d.erro);
+    const f = d.ficha || {};
+    st.textContent = `Análise de ${f.ticker} salva no histórico (Ficha #${f.id} v${f.versao} · ${f.estado}). Veja na Aba 3!`;
+    carregarHistorico();
+  } catch (e) {
+    st.textContent = "Erro ao salvar no histórico: " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 document.getElementById("btn-copiar").addEventListener("click", async () => {
@@ -701,6 +910,19 @@ def despachar_requisicao(
                     "pre_checagem": pre_checagem_motores(bundle),
                     "html": report_engine.renderizar_html(bundle),
                 })
+            if parsed.path == "/api/ranking-semanal":
+                forcar = (qs.get("forcar") or ["0"])[0] in ("1", "true", "True")
+                cesta = tuple(hk.get("ranking_cesta") or CESTA_B3_30)
+                ranking = calcular_ranking_semanal(
+                    cesta=cesta,
+                    janela_pregoes=5,
+                    fetch_b3=hk.get("fetch_b3"),
+                    series_por_ticker=hk.get("ranking_series"),
+                    usar_cache=hk.get("ranking_usar_cache", True),
+                    forcar=forcar,
+                    agora_mono=hk.get("ranking_agora_mono"),
+                )
+                return _json(ranking)
             if parsed.path == "/api/historico":
                 with memory_engine.Memoria(db_path) as mem:
                     return _json({
@@ -722,9 +944,22 @@ def despachar_requisicao(
             erro_csrf = _validar_csrf(headers, origens_permitidas=origens_permitidas)
             if erro_csrf:
                 return _json({"erro": f"requisição bloqueada: {erro_csrf}", "tipo": "CsrfBloqueado"}, int(HTTPStatus.FORBIDDEN))
+            dados = json.loads(corpo.decode("utf-8")) if corpo else {}
+            if parsed.path == "/api/historico":
+                with memory_engine.Memoria(db_path) as mem:
+                    ficha_salva = mem.gravar_resumo_painel(
+                        ticker=dados.get("ticker", ""),
+                        cotacao_atual=dados.get("cotacao_atual"),
+                        data_cotacao=dados.get("data_cotacao"),
+                        horario_cotacao=dados.get("horario_cotacao"),
+                        especialista=dados.get("especialista", "auto"),
+                        resumo=dados.get("resumo", ""),
+                        invalidacao=dados.get("invalidacao", ""),
+                        fonte_cotacao=dados.get("fonte_cotacao"),
+                    )
+                return _json({"salvo": True, "ficha": ficha_salva})
             if parsed.path != "/api/post-mortem":
                 return _json({"erro": "rota não encontrada"}, int(HTTPStatus.NOT_FOUND))
-            dados = json.loads(corpo.decode("utf-8")) if corpo else {}
             with memory_engine.Memoria(db_path) as mem:
                 res = mem.avaliar_post_mortem(
                     ficha_id=dados.get("id") or dados.get("ficha_id"),

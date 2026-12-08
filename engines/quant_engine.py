@@ -125,6 +125,9 @@ def retorno(serie: Any, janela: int | None = None, tipo: str = "simples", data_c
                     leitura_simples=_leitura_retorno(val, len(v) - 1))
 
 
+calcular_retorno = retorno
+
+
 def volatilidade_anualizada(serie: Any, janela: int = PREGOES_ANO, data_corte: Any = None) -> dict:
     s = _s(serie, data_corte, minimo=3)
     v, d, av = _recorte(s, janela, "volatilidade")

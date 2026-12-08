@@ -204,6 +204,126 @@ class UiServerTests(unittest.TestCase):
         for proibido in ('"drawdown_pct":', '"divida_bruta":', '"alfa_diario":'):
             self.assertNotIn(proibido, html_an)
 
+        # Novos botões de usabilidade presentes na UI sem reintroduzir JSON.stringify
+        self.assertIn("Salvar no Histórico", html)
+        self.assertIn("Ver 10 Maiores Altas e 10 Maiores Quedas da Semana", html)
+        self.assertIn("/api/ranking-semanal", html)
+        self.assertIn("analisarDaTabela", html)
+        self.assertNotIn("JSON.stringify", html)
+
+    def test_post_historico_com_csrf_e_listagem_imediata(self):
+        payload = json.dumps({
+            "ticker": "WEGE3",
+            "cotacao_atual": 52.40,
+            "data_cotacao": "2026-12-08",
+            "horario_cotacao": "16:30",
+            "especialista": "varejo-consumo",
+            "estado": "CONCLUSIVO",  # deve ser ignorado; painel só grava PROVISÓRIO
+            "resumo": "Resumo de teste WEGE3 via painel local.",
+            "invalidacao": "Margem operacional abaixo de 15% por dois trimestres.",
+        }).encode("utf-8")
+
+        # 1. CSRF bloqueia requisições sem cabeçalhos locais válidos
+        for hdrs in (
+            None,
+            {"Origin": "http://127.0.0.1:8765"},
+            {"X-CICLO-Origem": "painel-local"},
+            {"Origin": "https://malicioso.exemplo", "X-CICLO-Origem": "painel-local"},
+        ):
+            st_403, body_403 = self._call("POST", "/api/historico", payload, headers=hdrs)
+            self.assertEqual(st_403, 403, body_403)
+            self.assertEqual(json.loads(body_403)["tipo"], "CsrfBloqueado")
+
+        # 2. POST válido grava ficha PROVISÓRIO e aparece imediatamente em GET /api/historico
+        st_ok, body_ok = self._call("POST", "/api/historico", payload, headers=HEADERS_OK)
+        self.assertEqual(st_ok, 200, body_ok)
+        res = json.loads(body_ok)
+        self.assertTrue(res["salvo"])
+        self.assertEqual(res["ficha"]["ticker"], "WEGE3")
+        self.assertEqual(res["ficha"]["estado"], "PROVISÓRIO")
+        self.assertEqual(res["ficha"]["versao"], 1)
+
+        st_get, body_get = self._call("GET", "/api/historico")
+        self.assertEqual(st_get, 200)
+        fichas = json.loads(body_get)["fichas"]
+        wege = [f for f in fichas if f["ticker"] == "WEGE3"]
+        self.assertEqual(len(wege), 1)
+        self.assertEqual(wege[0]["estado"], "PROVISÓRIO")
+        self.assertAlmostEqual(wege[0]["preco_referencia"], 52.40)
+
+        # 3. Linguagem proibida (F17) é rejeitada com 400
+        bad = json.dumps({
+            "ticker": "WEGE3",
+            "cotacao_atual": 52.40,
+            "resumo": "Retorno garantido de 50% ao mês!",
+        }).encode("utf-8")
+        st_bad, _ = self._call("POST", "/api/historico", bad, headers=HEADERS_OK)
+        self.assertEqual(st_bad, 400)
+
+    def test_get_ranking_semanal_30_ativos_e_cache_15min(self):
+        from unittest import mock
+
+        # Monta 30 séries sintéticas (6 pregões cada -> 5 retornos) com variações de -15% a +14%
+        datas = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08"]
+        series_mock = {}
+        for idx, tk in enumerate(ui_server.CESTA_B3_30):
+            var_pct = idx - 15  # -15%, -14%, ..., 0%, ..., +14%
+            p0 = 100.0
+            p5 = round(p0 * (1.0 + var_pct / 100.0), 4)
+            series_mock[tk] = [
+                {"data": datas[0], "fechamento": p0},
+                {"data": datas[1], "fechamento": p0},
+                {"data": datas[2], "fechamento": p0},
+                {"data": datas[3], "fechamento": p0},
+                {"data": datas[4], "fechamento": p0},
+                {"data": datas[5], "fechamento": p5},
+            ]
+
+        hooks_rank = dict(self.hooks, ranking_series=series_mock)
+        st, _ct, raw = ui_server.despachar_requisicao("GET", "/api/ranking-semanal", db_path=self.db, hooks=hooks_rank)
+        self.assertEqual(st, 200)
+        data = json.loads(raw.decode("utf-8"))
+        self.assertEqual(data["cesta_total"], 30)
+        self.assertEqual(data["ativos_consultados"], 30)
+        self.assertEqual(data["janela_pregoes"], 5)
+        self.assertEqual(len(data["maiores_altas"]), 10)
+        self.assertEqual(len(data["maiores_quedas"]), 10)
+        self.assertEqual(data["maiores_altas"][0]["ticker"], ui_server.CESTA_B3_30[-1])
+        self.assertAlmostEqual(data["maiores_altas"][0]["variacao_5p_pct"], 14.0)
+        self.assertEqual(data["maiores_quedas"][0]["ticker"], ui_server.CESTA_B3_30[0])
+        self.assertAlmostEqual(data["maiores_quedas"][0]["variacao_5p_pct"], -15.0)
+        self.assertIn("30 ações líquidas", data["aviso_regulatorio"])
+        self.assertIn("não constitui recomendação", data["aviso_regulatorio"])
+
+        # Testa cache em memória de 15 minutos (900s)
+        ui_server._RANKING_CACHE["ts"] = 0.0
+        ui_server._RANKING_CACHE["payload"] = None
+        tempo = [1000.0]
+
+        def fake_buscar(tk, pregoes=15, fetch=None):
+            s = series_mock[tk]
+            return {"ticker": tk, "serie": s, "ultima_cotacao": {"preco": s[-1]["fechamento"], "data": s[-1]["data"]}}
+
+        with mock.patch("engines.ui_server.b3_cotacoes.serie_historica", side_effect=fake_buscar) as m_b3:
+            r1 = ui_server.calcular_ranking_semanal(agora_mono=lambda: tempo[0])
+            self.assertFalse(r1["cache_hit"])
+            self.assertEqual(m_b3.call_count, 30)
+
+            # Dentro dos 15 min: serve do cache sem novas chamadas
+            tempo[0] += 300.0
+            r2 = ui_server.calcular_ranking_semanal(agora_mono=lambda: tempo[0])
+            self.assertTrue(r2["cache_hit"])
+            self.assertEqual(m_b3.call_count, 30)
+
+            # Após 15 min: recalcula
+            tempo[0] += 700.0
+            r3 = ui_server.calcular_ranking_semanal(agora_mono=lambda: tempo[0])
+            self.assertFalse(r3["cache_hit"])
+            self.assertEqual(m_b3.call_count, 60)
+
+        ui_server._RANKING_CACHE["ts"] = 0.0
+        ui_server._RANKING_CACHE["payload"] = None
+
 
 if __name__ == "__main__":
     unittest.main()
