@@ -60,6 +60,47 @@ class RelatorioHtml(unittest.TestCase):
         self.assertIn("Volatilidade anualizada de", doc)
         self.assertIn("RSI(14) em", doc)
 
+    def test_renderizar_html_formata_compostos_em_portugues_sem_json_bruto(self):
+        bundle = {
+            "pipeline": "ciclo_sirius_3.2.1",
+            "modo": "completo",
+            "capturado_em": "2026-12-08T14:00:00+00:00",
+            "ativo": {
+                "ticker": "MGLU3",
+                "ultima_cotacao": {"preco": 9.09, "data": "2026-12-08", "horario": "13:18:01", "fonte": "Yahoo Finance"},
+            },
+            "quant": {
+                "drawdown_maximo": {"valor": {"drawdown_pct": -64.72, "pico": "2026-02-11", "vale": "2026-08-20"}, "unidade": "%", "metodo": "drawdown", "amostra": 251, "data_referencia": "2026-12-08", "leitura_simples": "Queda máxima."},
+                "macd": {"valor": {"macd": 0.52, "sinal": 0.59, "histograma": -0.07}, "unidade": "preço", "metodo": "MACD", "amostra": 252, "data_referencia": "2026-12-08", "leitura_simples": "Pressão recente."},
+                "beta": {"valor": {"beta": 2.82, "r2": 0.51, "alfa_diario": 0.0008}, "unidade": "adimensional", "metodo": "beta", "amostra": 251, "data_referencia": "2026-12-08", "leitura_simples": "Amplifica o índice."},
+                "sma_21": {"valor": 8.74, "unidade": "preço", "metodo": "SMA 21", "amostra": 21, "data_referencia": "2026-12-08", "leitura_simples": "Acima da média."},
+                "rsi_14": {"valor": 49.8, "unidade": "0-100", "metodo": "RSI 14", "amostra": 251, "data_referencia": "2026-12-08", "leitura_simples": "Faixa neutra."},
+            },
+            "fundamental": {
+                "margens": {"valor": {"margem_bruta_pct": 30.97, "margem_ebit_pct": 3.87, "margem_liquida_pct": -0.51}, "unidade": "%", "metodo": "margens", "amostra": 1, "data_referencia": "2026-09-30", "leitura_simples": "Margens CVM."},
+                "alavancagem": {"valor": {"divida_bruta": 5_160_000_000.0, "caixa_equivalentes": 2_050_000_000.0, "divida_liquida": 3_110_000_000.0, "divida_liquida_ebitda": 1.52, "divida_liquida_pl": 0.2786}, "unidade": "misto", "metodo": "alavancagem", "amostra": 1, "data_referencia": "2026-09-30", "leitura_simples": "Dívida líquida."},
+                "roe": {"valor": -1.24, "unidade": "%", "metodo": "ROE", "amostra": 1, "data_referencia": "2026-09-30", "leitura_simples": "ROE negativo."},
+            },
+            "macro_bcb": {},
+            "noticias": {"itens": []},
+        }
+        doc = report_engine.renderizar_html(bundle)
+        for proibido in ('"drawdown_pct":', '"divida_bruta":', '"alfa_diario":', "JSON.stringify"):
+            self.assertNotIn(proibido, doc)
+        for esperado in (
+            "-64,72%", "Pico: 2026-02-11 · Vale: 2026-08-20",
+            "0,52", "Sinal: 0,59 · Hist.: -0,07",
+            "2,82", "R²: 0,51 · Alfa diário: +0,08%",
+            "Bruta: 30,97% · EBIT: 3,87% · Líquida: -0,51%",
+            "Dív. Bruta: R$ 5,16 bi", "Caixa: R$ 2,05 bi", "Dív. Líquida: R$ 3,11 bi",
+            "Dív. Líq./EBITDA: 1,52x", "Dív. Líq./PL: 27,86%",
+            "RSI (14)", "Média Móvel 21d (SMA)", "Margens Operacionais (CVM)",
+            "Endividamento e Liquidez (CVM)", "Retorno sobre Património — ROE (CVM)",
+            "min-width: 0; overflow: hidden; box-sizing: border-box;",
+            "white-space: nowrap;",
+        ):
+            self.assertIn(esperado, doc)
+
     def test_cli_flag_html_em_relatorio_e_pipeline(self):
         with tempfile.TemporaryDirectory() as tmp:
             ficha_path = str(ROOT / "schemas/examples/ficha_v3.valido.json")

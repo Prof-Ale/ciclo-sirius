@@ -177,13 +177,26 @@ class UiServerTests(unittest.TestCase):
         m5 = next(i for i in pre_banco["itens"] if i["codigo"] == "M5")
         self.assertEqual(m5["status"], "FALHOU")
 
-        # Glossário interativo e rótulo "Modo Simples / Modo Técnico" presentes na UI
+        # Glossário interativo, formatador humano (sem JSON.stringify nos cartões) e CSS blindado na UI
         st, html = self._call("GET", "/")
         self.assertEqual(st, 200)
         self.assertIn("Modo Simples / Modo Técnico", html)
         self.assertIn("Dicionário Rápido de Termos", html)
         self.assertIn("busca-dic", html)
         self.assertIn("fonte secundária de mercado", html)
+        self.assertNotIn("JSON.stringify(v.valor)", html)
+        self.assertIn("fmtIndicadorHumano", html)
+        self.assertIn("min-width: 0; overflow: hidden; box-sizing: border-box;", html)
+        self.assertIn("white-space: nowrap;", html)
+        self.assertIn("Margens Operacionais (CVM)", html)
+        self.assertIn("Endividamento e Liquidez (CVM)", html)
+
+        # HTML exportado por /api/analisar não contém chaves JSON brutas
+        st_an, body_an = self._call("GET", "/api/analisar?ticker=MGLU3&especialista=auto&incluir_cvm=1")
+        self.assertEqual(st_an, 200)
+        html_an = json.loads(body_an)["html"]
+        for proibido in ('"drawdown_pct":', '"divida_bruta":', '"alfa_diario":'):
+            self.assertNotIn(proibido, html_an)
 
 
 if __name__ == "__main__":

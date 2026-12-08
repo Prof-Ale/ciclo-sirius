@@ -112,22 +112,99 @@ DICIONARIO_BASE: list[tuple[str, str]] = [
 ]
 
 
+ROTULOS_INDICADORES: dict[str, str] = {
+    "retorno": "Retorno Acumulado",
+    "volatilidade_anualizada": "Volatilidade Anualizada",
+    "drawdown_maximo": "Queda Máxima (Drawdown)",
+    "beta": "Beta (vs. Ibovespa)",
+    "sma_21": "Média Móvel 21d (SMA)",
+    "sma_50": "Média Móvel 50d (SMA)",
+    "sma_200": "Média Móvel 200d (SMA)",
+    "rsi_14": "RSI (14)",
+    "macd": "MACD (12, 26, 9)",
+    "margens": "Margens Operacionais (CVM)",
+    "alavancagem": "Endividamento e Liquidez (CVM)",
+    "roe": "Retorno sobre Património — ROE (CVM)",
+    "p_vp": "Preço / Valor Patrimonial — P/VP (CVM)",
+}
+
+
 def _esc(val: Any) -> str:
     return html.escape("" if val is None else str(val), quote=True)
 
 
-def _fmt_quant_valor(val: Any, unidade: str) -> str:
+def _fmt_num_br(x: float | int, casas: int = 2, sinal: bool = False) -> str:
+    fmt = f"{float(x):+.{casas}f}" if sinal else f"{float(x):.{casas}f}"
+    return fmt.replace(".", ",")
+
+
+def _fmt_moeda_br(valor: float | int | None) -> str:
+    if valor is None:
+        return "N/D"
+    v = float(valor)
+    abs_v = abs(v)
+    sinal = "-" if v < 0 else ""
+    if abs_v >= 1_000_000_000:
+        return f"{sinal}R$ {_fmt_num_br(abs_v / 1_000_000_000)} bi"
+    if abs_v >= 1_000_000:
+        return f"{sinal}R$ {_fmt_num_br(abs_v / 1_000_000)} mi"
+    return f"{sinal}R$ {_fmt_num_br(abs_v)}"
+
+
+def _fmt_indicador_humano(nome: str, val: Any, unidade: str) -> tuple[str, str]:
+    """Retorna (valor_destaque, subdetalhe_legivel) sem jamais expor JSON bruto."""
+    chave = nome.lower()
     if isinstance(val, dict):
-        partes = []
-        for k, v in val.items():
-            if isinstance(v, float):
-                partes.append(f"{k}: {v:.4g}")
-            else:
-                partes.append(f"{k}: {v}")
-        return " · ".join(partes)
-    if isinstance(val, float):
-        return f"{val:.2f} {unidade}".strip()
-    return f"{val} {unidade}".strip()
+        if "drawdown_pct" in val:
+            dest = f"{_fmt_num_br(val['drawdown_pct'])}%"
+            sub = f"Pico: {val.get('pico', '-')} · Vale: {val.get('vale', '-')}"
+            return dest, sub
+        if "macd" in val and "sinal" in val:
+            dest = _fmt_num_br(val["macd"])
+            sub = f"Sinal: {_fmt_num_br(val['sinal'])} · Hist.: {_fmt_num_br(val.get('histograma', 0.0))}"
+            return dest, sub
+        if "beta" in val:
+            dest = _fmt_num_br(val["beta"])
+            alfa_pct = float(val.get("alfa_diario", 0.0)) * 100.0
+            sub = f"R²: {_fmt_num_br(val.get('r2', 0.0))} · Alfa diário: {_fmt_num_br(alfa_pct, sinal=True)}%"
+            return dest, sub
+        if "margem_bruta_pct" in val or "margem_liquida_pct" in val:
+            mb = f"{_fmt_num_br(val['margem_bruta_pct'])}%" if val.get("margem_bruta_pct") is not None else "N/D"
+            me = f"{_fmt_num_br(val['margem_ebit_pct'])}%" if val.get("margem_ebit_pct") is not None else "N/D"
+            ml = f"{_fmt_num_br(val['margem_liquida_pct'])}%" if val.get("margem_liquida_pct") is not None else "N/D"
+            return f"Líq.: {ml}", f"Bruta: {mb} · EBIT: {me} · Líquida: {ml}"
+        if "divida_liquida" in val:
+            dl = _fmt_moeda_br(val.get("divida_liquida"))
+            partes = [
+                f"Dív. Bruta: {_fmt_moeda_br(val.get('divida_bruta'))}",
+                f"Caixa: {_fmt_moeda_br(val.get('caixa_equivalentes'))}",
+                f"Dív. Líquida: {dl}",
+            ]
+            if val.get("divida_liquida_ebitda") is not None:
+                partes.append(f"Dív. Líq./EBITDA: {_fmt_num_br(val['divida_liquida_ebitda'])}x")
+            if val.get("divida_liquida_pl") is not None:
+                partes.append(f"Dív. Líq./PL: {_fmt_num_br(val['divida_liquida_pl'] * 100.0)}%")
+            return dl, " · ".join(partes)
+        if "p_vp" in val:
+            pvp = f"{_fmt_num_br(val['p_vp'])}x" if val.get("p_vp") is not None else "N/D"
+            sub = f"VPA: R$ {_fmt_num_br(val.get('vpa', 0.0))} · Cotação: R$ {_fmt_num_br(val.get('cotacao', 0.0))}"
+            return pvp, sub
+        partes = [f"{k}: {_fmt_num_br(v) if isinstance(v, (int, float)) else v}" for k, v in val.items()]
+        return "—", " · ".join(partes)
+
+    if val is None:
+        return "N/D", ""
+    if isinstance(val, (int, float)):
+        if unidade == "%":
+            return f"{_fmt_num_br(val)}%", ""
+        if unidade == "% a.a.":
+            return f"{_fmt_num_br(val)}% a.a.", ""
+        if unidade == "preço":
+            return f"R$ {_fmt_num_br(val)}", ""
+        if unidade == "0-100":
+            return _fmt_num_br(val), "Escala 0 a 100"
+        return f"{_fmt_num_br(val)} {unidade}".strip(), ""
+    return f"{val} {unidade}".strip(), ""
 
 
 def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
@@ -142,6 +219,7 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
     )
     parecer = dados_relatorio.get("parecer") or (ficha.get("parecer_auditor") if ficha else None) or {}
     quant = dados_relatorio.get("quant") or {}
+    fundamental = dados_relatorio.get("fundamental") or {}
     macro = dados_relatorio.get("macro_bcb") or {}
     noticias_bloco = dados_relatorio.get("noticias") or {}
 
@@ -192,21 +270,31 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
     if tese_txt:
         resumo_linhas.append(f"Síntese: {tese_txt}")
 
-    for nome, item in quant.items():
-        if not isinstance(item, dict) or "valor" not in item:
-            continue
-        val_fmt = _fmt_quant_valor(item["valor"], str(item.get("unidade", "")))
+    def _montar_card_ind(nome: str, item: dict[str, Any]) -> str:
+        rotulo = ROTULOS_INDICADORES.get(nome.lower(), nome.replace("_", " ").upper())
+        dest, sub = _fmt_indicador_humano(nome, item["valor"], str(item.get("unidade", "")))
         simples = item.get("leitura_simples") or "Tradução cotidiana não informada pelo motor."
         tecnico = f"{item.get('metodo', '')} (amostra: {item.get('amostra', '?')}, ref.: {item.get('data_referencia', '')})"
-        cards_quant.append(
+        sub_html = f"<div class='ind-sub'>{_esc(sub)}</div>" if sub else ""
+        resumo_linhas.append(f"- {rotulo}: {dest}" + (f" ({sub})" if sub else "") + f" — {simples}")
+        return (
             f"<div class='card-ind'>"
-            f"<div class='ind-head'><span class='ind-nome'>{_esc(nome.upper())}</span>"
-            f"<span class='ind-val'>{_esc(val_fmt)}</span></div>"
+            f"<div class='card-head ind-head'><span class='ind-nome'>{_esc(rotulo)}</span>"
+            f"<span class='ind-val'>{_esc(dest)}</span></div>"
+            f"{sub_html}"
             f"<p class='simples-box'><strong>Em português simples:</strong> {_esc(simples)}</p>"
             f"<p class='tecnico-box'><strong>Detalhe técnico:</strong> {_esc(tecnico)}</p>"
             f"</div>"
         )
-        resumo_linhas.append(f"- {nome.upper()}: {val_fmt} — {simples}")
+
+    for nome, item in quant.items():
+        if isinstance(item, dict) and "valor" in item:
+            cards_quant.append(_montar_card_ind(nome, item))
+
+    cards_fund: list[str] = []
+    for nome, item in fundamental.items():
+        if isinstance(item, dict) and "valor" in item:
+            cards_fund.append(_montar_card_ind(nome, item))
 
     # Macro BCB
     macro_html = ""
@@ -265,8 +353,12 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
     resumo_gemini_json = json.dumps("\n".join(resumo_linhas), ensure_ascii=False)
 
     quant_section = (
-        f"<section class='card'><h2>Indicadores Quantitativos</h2><div class='grid-ind'>{''.join(cards_quant)}</div></section>"
+        f"<section class='card'><h2>Indicadores Quantitativos (B3)</h2><div class='grid grid-ind'>{''.join(cards_quant)}</div></section>"
         if cards_quant else ""
+    )
+    fund_section = (
+        f"<section class='card'><h2>Fundamentos Oficiais (CVM)</h2><div class='grid grid-ind'>{''.join(cards_fund)}</div></section>"
+        if cards_fund else ""
     )
 
     atu = dados_relatorio.get("atualizacao") or {}
@@ -312,12 +404,14 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
   button.btn-sec {{ background: #fff; color: var(--accent); }}
   button.btn:hover {{ opacity: 0.92; }}
   .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-           padding: 18px 22px; margin-bottom: 16px; }}
-  .grid-ind {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }}
+           padding: 18px 22px; margin-bottom: 16px; min-width: 0; overflow: hidden; box-sizing: border-box; }}
+  .grid, .grid-ind {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }}
+  .grid > *, .card-ind {{ min-width: 0; overflow: hidden; box-sizing: border-box; }}
   .card-ind {{ border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: #fcfdff; }}
-  .ind-head {{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }}
-  .ind-nome {{ font-weight: 700; font-size: 0.88rem; color: var(--muted); }}
-  .ind-val {{ font-weight: 700; font-size: 1.05rem; color: #0f172a; }}
+  .card-head, .ind-head {{ display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }}
+  .ind-nome {{ font-weight: 700; font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }}
+  .ind-val {{ font-weight: 700; font-size: 1.05rem; color: #0f172a; white-space: nowrap; }}
+  .ind-sub {{ font-size: 0.85rem; color: #334155; margin: 2px 0 6px; overflow-wrap: anywhere; }}
   .simples-box {{ margin: 8px 0 4px; padding: 9px 11px; border-radius: 8px; background: var(--simples-bg);
                   border-left: 4px solid var(--simples-border); font-size: 0.92rem; }}
   .tecnico-box {{ margin: 6px 0 0; font-size: 0.84rem; color: var(--muted); }}
@@ -369,6 +463,7 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
   </section>
 
   {quant_section}
+  {fund_section}
   {macro_html}
   {noticias_html}
 
