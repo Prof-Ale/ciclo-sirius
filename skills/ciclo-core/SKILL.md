@@ -109,7 +109,7 @@ Pedido sobre ativo; cenário político/macro; busca de oportunidade ou risco; re
 
 ## Motores de código (pasta `engines/`)
 
-Cálculo, validação de fontes, auditoria da ficha, memória e relatório têm motor próprio: `python3 -m engines <quant|evento|cenarios|fontes|auditar-ficha|auditar-cotacao|memoria|relatorio|bcb|cvm|ibge|b3|noticias|pipeline>` (chamadas em `skills/ciclo-quant/SKILL.md`). Use o motor sempre que houver shell com Python 3.10+; o selo de fontes (`fontes`), a auditoria da ficha (`auditar-ficha`) e o relatório (`relatorio`) valem mais que a estimativa de cabeça. Sem shell, siga o fallback `[cálculo não verificado]` e diga isso no relatório. A memória (`memoria`) só guarda fichas e resultados; ajustes de método viram **proposta** e só o usuário decide.
+Cálculo, validação de fontes, auditoria da ficha, memória e relatório têm motor próprio: `python3 -m engines <quant|evento|cenarios|fontes|auditar-ficha|auditar-cotacao|memoria|relatorio|bcb|cvm|ibge|b3|noticias|pipeline|checar-atualizacao>` (chamadas em `skills/ciclo-quant/SKILL.md`). Use o motor sempre que houver shell com Python 3.10+; o selo de fontes (`fontes`), a auditoria da ficha (`auditar-ficha`) e o relatório (`relatorio`) valem mais que a estimativa de cabeça. Se o `pipeline` retornar `atualizacao.atualizacao_disponivel: true`, exiba um aviso curto no topo ou no fim lembrando o usuário de rodar `ATUALIZAR.bat`. Sem shell, siga o fallback `[cálculo não verificado]` e diga isso no relatório. A memória (`memoria`) só guarda fichas e resultados; ajustes de método viram **proposta** e só o usuário decide.
 
 ## Referências (carregar sob demanda)
 

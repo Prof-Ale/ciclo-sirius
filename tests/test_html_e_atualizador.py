@@ -151,6 +151,43 @@ class AtualizadorEGuia(unittest.TestCase):
             self.assertEqual((destino / "memoria" / "minha_ficha.json").read_text(encoding="utf-8"), '{"ticker": "PETR4"}')
             self.assertIn("https://exemplo/meu.zip", (destino / "config_atualizacao.json").read_text(encoding="utf-8"))
 
+    def test_aviso_automatico_de_atualizacao_e_banner_html(self):
+        from engines.connectors import atualizacao
+        from engines.connectors.base import ConectorErro
+
+        # 1. Nova versão disponível no GitHub -> avisa e aparece no HTML
+        remoto_novo = json.dumps({"versao": "3.2.0", "notas": "Novos indicadores de FIIs"}).encode("utf-8")
+        r_novo = atualizacao.verificar_atualizacao(raiz=ROOT, fetch=lambda _u: remoto_novo)
+        self.assertTrue(r_novo["atualizacao_disponivel"])
+        self.assertEqual(r_novo["status"], "atualizacao_disponivel")
+        self.assertIn("ATUALIZAR.bat", r_novo["mensagem"])
+
+        html_doc = report_engine.renderizar_html({"ficha": FICHA, "parecer": PARECER, "atualizacao": r_novo})
+        self.assertIn("update-banner", html_doc)
+        self.assertIn("v3.2.0", html_doc)
+        self.assertIn("ATUALIZAR.bat", html_doc)
+
+        # 2. Mesma versão -> atualizado, sem banner
+        remoto_igual = json.dumps({"versao": "3.1.0"}).encode("utf-8")
+        r_igual = atualizacao.verificar_atualizacao(raiz=ROOT, fetch=lambda _u: remoto_igual)
+        self.assertFalse(r_igual["atualizacao_disponivel"])
+        self.assertEqual(r_igual["status"], "atualizado")
+
+        # 3. Sem internet -> degradação graciosa sem erro
+        def cai(_u):
+            raise ConectorErro("sem rede")
+        r_off = atualizacao.verificar_atualizacao(raiz=ROOT, fetch=cai)
+        self.assertFalse(r_off["atualizacao_disponivel"])
+        self.assertEqual(r_off["status"], "indisponivel")
+
+        # 4. Subcomando CLI checar-atualizacao
+        buf = io.StringIO()
+        with mock.patch("engines.connectors.atualizacao.fetch_http", return_value=remoto_novo):
+            with contextlib.redirect_stdout(buf):
+                cod = main(["checar-atualizacao"])
+        self.assertEqual(cod, 0)
+        self.assertTrue(json.loads(buf.getvalue())["atualizacao_disponivel"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,12 @@ def _out(o: Any) -> None:
     print(json.dumps(json_seguro(o), ensure_ascii=False, indent=2))
 
 
+def _verificar_atualizacao_segura() -> dict[str, Any]:
+    from .connectors import atualizacao
+
+    return atualizacao.verificar_atualizacao()
+
+
 def _coletar_macro_bcb(fetch_bcb=None, agora: datetime | None = None) -> tuple[dict[str, Any], list[dict], list[dict]]:
     from .connectors import bcb_sgs
 
@@ -158,6 +164,7 @@ def executar_pipeline(
         "modo": modo,
         "capturado_em": cap.isoformat(),
         "janela_horas_noticias": janela_horas,
+        "atualizacao": _verificar_atualizacao_segura(),
         "macro_bcb": macro,
         "benchmark_ibov": {
             "ticker": benchmark_res["ticker"],
@@ -277,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--feeds", help="arquivo JSON opcional de feeds RSS/Atom")
     pl.add_argument("--saida", help="caminho JSON para salvar o bundle consolidado")
     pl.add_argument("--html", help="caminho para salvar relatório visual HTML autocontido")
+
+    sp.add_parser("checar-atualizacao", help="verifica se há nova versão disponível no GitHub")
 
     try:
         p = ap.parse_args(argv)
@@ -414,6 +423,8 @@ def main(argv: list[str] | None = None) -> int:
                     f.write(html_doc)
                 bundle["html"] = str(destino_html)
             _out(bundle)
+        elif p.cmd == "checar-atualizacao":
+            _out(_verificar_atualizacao_segura())
         return 0
     except CicloErro as ex:
         _out({"erro": str(ex), "tipo": type(ex).__name__})

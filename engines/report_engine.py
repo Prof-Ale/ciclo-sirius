@@ -267,6 +267,15 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
         if cards_quant else ""
     )
 
+    atu = dados_relatorio.get("atualizacao") or {}
+    banner_atualizacao = ""
+    if isinstance(atu, dict) and atu.get("atualizacao_disponivel") and atu.get("mensagem"):
+        notas_txt = f" <span class='muted'>({_esc(atu['notas'])})</span>" if atu.get("notas") else ""
+        banner_atualizacao = (
+            f"<div class='update-banner'><strong>Nova atualização disponível:</strong> "
+            f"{_esc(atu['mensagem'])}{notas_txt}</div>"
+        )
+
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -326,11 +335,14 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
   ul.dic-list li, ul.macro-list li, ul.news-list li {{ margin-bottom: 6px; }}
   footer.aviso {{ font-size: 0.84rem; color: var(--muted); padding: 14px 18px; border-radius: 10px;
                   background: #f1f5f9; border: 1px solid var(--border); }}
+  .update-banner {{ background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a; border-radius: 12px;
+                    padding: 12px 16px; margin-bottom: 16px; font-size: 0.93rem; }}
   #copy-msg {{ font-size: 0.88rem; color: var(--ok); font-weight: 600; align-self: center; }}
 </style>
 </head>
 <body class="modo-simples">
 <div class="wrap">
+  {banner_atualizacao}
   <header class="hero">
     <div class="hero-top">
       <h1>{_esc(titulo)}</h1>
