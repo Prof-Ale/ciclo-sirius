@@ -1,8 +1,14 @@
-"""Painel Web Local Zero-Dependência do CICLO Sirius 3.2 (http://127.0.0.1:8765).
+"""Painel Web Local Zero-Dependência do CICLO Sirius 3.2.2 (http://127.0.0.1:8765).
 
-Usa apenas a biblioteca padrão do Python (http.server, json, urllib.parse, webbrowser, threading).
-Permite ao usuário leigo rodar Radar 24h, Análise Completa (B3 + CVM), Tradutor de Economês,
-exportação HTML, cópia para o Gemini e Pós-Mortem de fichas salvas sem abrir terminal ou IDE.
+Usa apenas a biblioteca padrão do Python (http.server, json, urllib.parse, webbrowser, threading, secrets).
+Permite ao usuário leigo rodar Radar 24h, Termômetro Semanal B3, Análise Completa (B3 + CVM),
+Tradutor de Economês, exportação HTML, cópia para o Gemini, Salvar no Histórico e Pós-Mortem sem abrir terminal.
+
+Segurança local (CSRF/loopback):
+  O cabeçalho `X-CICLO-Token` utiliza um token criptográfico aleatório gerado por instância do servidor
+  (`secrets.token_urlsafe(32)`), injetado no HTML servido em `GET /` e validado em tempo constante
+  (`secrets.compare_digest`) junto à verificação estrita de `Origin`/`Referer` para proteger o loopback
+  (`127.0.0.1` / `localhost`) contra requisições cross-origin.
 """
 from __future__ import annotations
 

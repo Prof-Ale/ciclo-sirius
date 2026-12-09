@@ -1,4 +1,4 @@
-INSTALAR O CICLO 3.0 (Windows 10 ou 11)
+INSTALAR O CICLO Sirius 3.2.2 (Windows 10 ou 11)
 
 1. Extraia o ZIP inteiro (botao direito > Extrair tudo). Nao rode de dentro do ZIP.
 2. De duplo clique em INSTALAR.bat.

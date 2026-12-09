@@ -354,8 +354,12 @@ class UiServerTests(unittest.TestCase):
             self.assertEqual(ui_server.detectar_especialista(etf)["chave"], "etfs-bdrs")
             self.assertEqual(cli.carregar_especialista(etf)["slug"], "etfs-bdrs")
 
-        # FII real continua detectado como fiis
-        self.assertEqual(ui_server.detectar_especialista("HGLG11")["chave"], "fiis")
+        # FII conhecido é detectado como fiis; ticker desconhecido terminado em 11 NÃO é presumido como FII
+        for fii in ("HGLG11", "MXRF11", "XPML11"):
+            self.assertEqual(ui_server.detectar_especialista(fii)["chave"], "fiis")
+        for desc11 in ("NOVO11", "UNIT11", "ABCD11"):
+            self.assertEqual(ui_server.detectar_especialista(desc11)["chave"], "especialista-nao-identificado")
+            self.assertEqual(cli.carregar_especialista(desc11)["slug"], "especialista-nao-identificado")
 
         # Ticker desconhecido/não mapeado NÃO cai em varejo-consumo
         for desc in ("WEGE3", "TOTVS3", "XYZ3"):

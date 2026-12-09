@@ -1,6 +1,6 @@
-# Guia Passo a Passo — Instalação e Uso do CICLO Sirius 3.1
+# Guia Passo a Passo — Instalação e Uso do CICLO Sirius 3.2.2
 
-Este guia foi feito para qualquer pessoa conseguir instalar e usar o **CICLO Sirius 3.1** no Windows, **sem precisar saber programação**.
+Este guia foi feito para qualquer pessoa conseguir instalar e usar o **CICLO Sirius 3.2.2** no Windows, **sem precisar saber programação**.
 
 > **O que é o CICLO Sirius?**
 > É um assistente de pesquisa para a bolsa brasileira (B3). Ele busca dados reais (cotações, juros, inflação e notícias das últimas 24h), faz as contas automaticamente e explica tudo em português simples — **sem nunca dar ordem de compra ou venda nem prometer lucro**.
@@ -11,7 +11,7 @@ Este guia foi feito para qualquer pessoa conseguir instalar e usar o **CICLO Sir
 - Um computador com **Windows 10 ou Windows 11**;
 - Acesso à **internet**;
 - Uma **conta do Google** (Gmail) para entrar no aplicativo Google Antigravity;
-- O arquivo **`CICLO-3.1-Pacote-Completo.zip`** que você recebeu.
+- O arquivo **`CICLO-3.2.2-Pacote-Completo.zip`** que você recebeu.
 
 ---
 
@@ -19,7 +19,7 @@ Este guia foi feito para qualquer pessoa conseguir instalar e usar o **CICLO Sir
 
 > **Importante:** não tente abrir os arquivos diretamente de dentro do `.zip`. Primeiro extraia a pasta.
 
-1. Encontre o arquivo **`CICLO-3.1-Pacote-Completo.zip`** (normalmente na pasta **Downloads**).
+1. Encontre o arquivo **`CICLO-3.2.2-Pacote-Completo.zip`** (normalmente na pasta **Downloads**).
 2. Clique com o **botão direito** em cima dele e escolha **Extrair Tudo...** (*Extract All*).
 3. Clique no botão **Extrair**.
 4. Uma nova pasta aberta vai aparecer com vários arquivos dentro, incluindo **`INSTALAR.bat`**.

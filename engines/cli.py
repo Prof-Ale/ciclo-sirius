@@ -29,7 +29,11 @@ ESPECIALISTAS_CATALOGO: dict[str, tuple[str, str, str]] = {
 _BANCOS_TK = {"ITUB4", "ITUB3", "BBDC4", "BBDC3", "BBAS3", "SANB11", "BPAC11", "BBSE3", "CXSE3"}
 _VAREJO_TK = {"MGLU3", "LREN3", "RADL3", "BHIA3", "ASAI3", "AMER3", "PETZ3", "SOMA3"}
 _COMMODITIES_TK = {"PETR4", "PETR3", "VALE3", "SUZB3", "GGBR4", "CSNA3", "USIM5", "PRIO3", "CMIG4", "ELET3", "CPLE6"}
-_UNITS_NAO_FII = {"SANB11", "TAEE11", "KLBN11", "ALUP11", "BPAC11", "ENGI11", "SAPR11", "CPLE11", "EQTL11", "IGTI11"}
+_FIIS_CONHECIDOS = {
+    "HGLG11", "XPML11", "KNRI11", "MXRF11", "VISC11", "BTLG11", "XPLG11", "BCFF11",
+    "IRDM11", "CPTS11", "HGRU11", "KNCR11", "VILG11", "MALL11", "RBRR11", "TGAR11",
+    "DEVA11", "HCTR11", "RECR11", "JSRE11",
+}
 _ETFS_11 = {
     "BOVA11", "IVBB11", "SMAL11", "HASH11", "XFIX11", "BOVV11", "DIVO11",
     "FIND11", "GOLD11", "IFIX11", "NASD11", "QBTC11", "SPXI11", "UTEC11",
@@ -49,7 +53,7 @@ def carregar_especialista(ticker: str | None, escolha: str = "auto") -> dict[str
             slug = "varejo-consumo"
         elif tk in _COMMODITIES_TK:
             slug = "commodities-estatais"
-        elif tk.endswith("11") and tk not in _UNITS_NAO_FII and tk not in _ETFS_11:
+        elif tk in _FIIS_CONHECIDOS:
             slug = "fiis"
         else:
             slug = "especialista-nao-identificado"

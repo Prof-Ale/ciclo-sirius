@@ -5,24 +5,24 @@
       "tamanho_bytes": 1051
     },
     "ATUALIZAR.bat": {
-      "sha256": "0586977bfd0dd5efc604e4c4c3db065965cb13cdd0fc48824d1564a34ddf2a5a",
+      "sha256": "727b57385b353084c0c7583f9138b4a05ea28890ca31111a55efacdf3314ad34",
       "tamanho_bytes": 148
     },
     "COMECE_AQUI.md": {
-      "sha256": "da1f99ccc8a314d6b7ce28efea9e829f30fcc7503d036eab9cca3e5c5b3e0984",
-      "tamanho_bytes": 4155
+      "sha256": "a5baaf2699a4be3adf844b27c9db783e909cc7802866de5cdc532dc5b0258dcf",
+      "tamanho_bytes": 4157
     },
     "GUIA_DE_INSTALACAO_E_USO.md": {
-      "sha256": "d87d5ad8b9cb8f327580b6dcccc9fd19afbad000bac408222e366d637bc3f72b",
-      "tamanho_bytes": 6610
+      "sha256": "4d7493a8bd1b500e15f291c772997e7096337597ae5f4609c08192012c48f9dd",
+      "tamanho_bytes": 6618
     },
     "INSTALAR.bat": {
       "sha256": "d1131f82869bdd1c5d6fa92ff17750b7fcf326789e466696e7cc749624b06465",
       "tamanho_bytes": 879
     },
     "LEIA-ME-INSTALACAO.txt": {
-      "sha256": "b52059add6785de50b85e79f94430bf426a89fdba82e002d4e5605d29b8b2ff4",
-      "tamanho_bytes": 737
+      "sha256": "592e998b94f3caeffb50bffc10c00351ed42041665279dba16155178990c928a",
+      "tamanho_bytes": 746
     },
     "README.md": {
       "sha256": "3c330d58cc19b05c8b1ede47e9ab02dcafd9134b8f3ba03807655386ce2b72e1",
@@ -61,8 +61,8 @@
       "tamanho_bytes": 5157
     },
     "docs/07_PRONTIDAO_GATES.md": {
-      "sha256": "9a030e0559879034b9253118ac0228487102d341fd8f88ca69368a9e80082c77",
-      "tamanho_bytes": 3947
+      "sha256": "92b25965e772d1ab5fb19dc5e001ae95bb66b478b77ef35f53e281beae7057c3",
+      "tamanho_bytes": 4034
     },
     "docs/CICLO_3.0_ARQUITETURA_MESTRA.md": {
       "sha256": "eea13fe0a312d803c09a2df0582e65bfd1cb36487876f98f5b7677dcddd4abff",
@@ -73,8 +73,8 @@
       "tamanho_bytes": 5655
     },
     "engines/__init__.py": {
-      "sha256": "cf2f3938840edc84ed1388bd112f4d3ffafe543579aacd68b3e57af74136f23e",
-      "tamanho_bytes": 135
+      "sha256": "54b800cf9092e3a1973669c01097c6c12105b30321d234bd71575dd8497394e2",
+      "tamanho_bytes": 144
     },
     "engines/__main__.py": {
       "sha256": "7afeadd4522552160b4980dc798d62c6351e23026023c4dc3f40ef0a286a8f3d",
@@ -89,8 +89,8 @@
       "tamanho_bytes": 5000
     },
     "engines/cli.py": {
-      "sha256": "19bd90bd0dd5eaf7a468a365f000ea73fbaa52283b39587fcba269dc2ab18171",
-      "tamanho_bytes": 30071
+      "sha256": "c2c831fb5b9da24e61a16e0f312cb29c918769e9ba3ec4093b8e0059d98d7615",
+      "tamanho_bytes": 30141
     },
     "engines/common.py": {
       "sha256": "d856bdb859737dc501af440cf1fa0a72f74128eb7f79b8f8c7e99b73dfcae411",
@@ -153,8 +153,8 @@
       "tamanho_bytes": 8071
     },
     "engines/ui_server.py": {
-      "sha256": "6e7885c10f9b2f1d5f6000da6b8afdc3697ef6b3ca61e5d18f2c0257f724041d",
-      "tamanho_bytes": 55457
+      "sha256": "0d82c42e552b98f2ec9f7a041930f7008ba630551d36965faadda9f0872553c5",
+      "tamanho_bytes": 55904
     },
     "evals/casos_comportamento.json": {
       "sha256": "b7571207ae3f8cb63eb46f3750b1a9bf5fc01773018dced5f9ad66027b08df56",
@@ -309,12 +309,12 @@
       "tamanho_bytes": 2218
     },
     "skills/ciclo-auditor/SKILL.md": {
-      "sha256": "e147e47945da2dd82528bb648e1f6d6b0d1c6a86c9e3f4ef773d8125381cbe87",
-      "tamanho_bytes": 4692
+      "sha256": "dded9b9d66b86aa30729005e10b975ac1170fb937880edf057879168563c2689",
+      "tamanho_bytes": 4710
     },
     "skills/ciclo-core/SKILL.md": {
-      "sha256": "e46940ba296ff956d50d68e95f7af47e3fdc089b6c93db73b9093b4a2572aa93",
-      "tamanho_bytes": 11684
+      "sha256": "30a8ad04285b43eba67ad95fe716f9a286e878db4ffbc73b22aa2c1438c1edb8",
+      "tamanho_bytes": 11702
     },
     "skills/ciclo-core/references/atribuicao-causal.md": {
       "sha256": "2af5ff66ffd0af079d3eaacd4d060cd984e7b6137bbbc0257e65252164e67fb0",
@@ -397,8 +397,8 @@
       "tamanho_bytes": 4480
     },
     "skills/ciclo-quant/SKILL.md": {
-      "sha256": "9b09e61a037aad7247ade10459b850ebd4e9cf2e7feed1dd116a902a16aea4e0",
-      "tamanho_bytes": 5773
+      "sha256": "f975e4cd3f96887ff862049e1c840aeedbddae08f2ae2f698ae1bcbba1c41bfe",
+      "tamanho_bytes": 5791
     },
     "tests/__init__.py": {
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -477,8 +477,8 @@
       "tamanho_bytes": 11923
     },
     "tests/test_ui_server.py": {
-      "sha256": "e67dbbb1b353a2b073e89bf59cc6b454d22c3945fc1ad6bf2c4309178ff559c0",
-      "tamanho_bytes": 20112
+      "sha256": "1b23f8f2458dd08eafe8c3929dc243873d8d4313c0d6eaa4d2ec06026f74c23d",
+      "tamanho_bytes": 20496
     },
     "tools/check_specs.py": {
       "sha256": "40a66bd21003f2576f6df4f5250908cc6b2ffc0fb81044f56f26069e0d91aebc",
@@ -511,7 +511,7 @@
     "LEIA-ME-INSTALACAO.txt",
     "README.md"
   ],
-  "gerado_em_utc": "2026-12-09T01:59:45+00:00",
+  "gerado_em_utc": "2026-12-09T02:09:52+00:00",
   "pastas_obrigatorias": [
     "skills",
     "engines",

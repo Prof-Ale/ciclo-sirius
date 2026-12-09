@@ -1,9 +1,9 @@
 ---
 name: ciclo-quant
-description: Camada quantitativa do CICLO 3.0. Define como calcular e ler retorno, volatilidade, drawdown, beta, médias móveis, RSI, MACD, correlação, estudo de evento e cenários, sempre por motor de código e com método e data de referência. Use quando uma análise do CICLO precisar de qualquer número calculado.
+description: Camada quantitativa do CICLO Sirius 3.2.2. Define como calcular e ler retorno, volatilidade, drawdown, beta, médias móveis, RSI, MACD, correlação, estudo de evento e cenários, sempre por motor de código e com método e data de referência. Use quando uma análise do CICLO precisar de qualquer número calculado.
 ---
 
-# CICLO 3.0 — Quant
+# CICLO Sirius 3.2.2 — Quant
 
 Regra central: **número calculado vem de motor, nunca de cabeça.** Um modelo de linguagem calculando RSI ou beta mentalmente erra. Quando não houver execução de código, o resultado leva o rótulo `[cálculo não verificado]` e não pode sustentar conclusão-chave.
 

@@ -1,4 +1,4 @@
-# Bem-vindo ao CICLO Sirius 3.2
+# Bem-vindo ao CICLO Sirius 3.2.2
 
 O **CICLO Sirius** é o seu assistente de pesquisa para a bolsa brasileira (B3). Ele busca dados reais (cotações, juros, inflação, balanços oficiais da CVM e notícias das últimas 24h), faz as contas automaticamente e traduz o "economês" para português claro — **sem nunca dar ordem de compra ou venda nem prometer lucro**.
 
