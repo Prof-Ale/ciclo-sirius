@@ -248,12 +248,13 @@ class AtualizadorEGuia(unittest.TestCase):
             self.assertNotEqual(p_extra.returncode, 0)
             self.assertIn("extra", (p_extra.stdout + p_extra.stderr).lower())
 
-            # 2. Atualização válida com manifesto SHA-256 + check_specs.py promove, remove obsoleto e preserva dados locais
+            # 2. Atualização válida com manifesto SHA-256 + check_specs.py promove (inclusive ATUALIZAR.bat), remove obsoleto e preserva dados locais
             zip_path = Path(tmp) / "release.zip"
             _criar_zip_com_manifesto(
                 zip_path, "3.2.2",
                 {
                     "versao.json": b'{"versao": "3.2.2"}',
+                    "ATUALIZAR.bat": b"@echo off\r\ntitle Atualizador CICLO Sirius 3.2.2\r\n",
                     "engines/versao.txt": b"nova-3.2.2",
                     "engines/ok.py": b"X = 1\n",
                     "skills/skill_nova.md": b"ok",
@@ -269,6 +270,7 @@ class AtualizadorEGuia(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-3.2.2")
+            self.assertIn("3.2.2", (destino / "ATUALIZAR.bat").read_text(encoding="utf-8"))
             self.assertFalse((destino / "engines" / "obsoleto.txt").exists())
             self.assertEqual((destino / "skills" / "skill_nova.md").read_text(encoding="utf-8"), "ok")
             self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"SQLITE_DADOS_USUARIO")

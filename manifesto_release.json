@@ -25,12 +25,12 @@
       "tamanho_bytes": 746
     },
     "README.md": {
-      "sha256": "3c330d58cc19b05c8b1ede47e9ab02dcafd9134b8f3ba03807655386ce2b72e1",
-      "tamanho_bytes": 5467
+      "sha256": "b1fa736fcb571993393ad26fceaccd1d57acba71604e3f15ca09d2c64a7674c9",
+      "tamanho_bytes": 5560
     },
     "atualizar.ps1": {
-      "sha256": "05270233e5ed174002afa8c6a334187921194542d838db20199d35cabfd43946",
-      "tamanho_bytes": 16550
+      "sha256": "6da2636cb776bc33bc1d488fd6356ade4ab8e4df71f8bad8df0071bdde1cec71",
+      "tamanho_bytes": 16567
     },
     "config_atualizacao.json": {
       "sha256": "6bcad2b3556c4b390c58b4327bf5920327f919302d093c79300dae83d4ae6472",
@@ -153,8 +153,8 @@
       "tamanho_bytes": 8071
     },
     "engines/ui_server.py": {
-      "sha256": "0d82c42e552b98f2ec9f7a041930f7008ba630551d36965faadda9f0872553c5",
-      "tamanho_bytes": 55904
+      "sha256": "0ec086eea167552ce55c9d4dc5e2ff2c3ef863057d734ef503161daa7d5d8f15",
+      "tamanho_bytes": 55931
     },
     "evals/casos_comportamento.json": {
       "sha256": "b7571207ae3f8cb63eb46f3750b1a9bf5fc01773018dced5f9ad66027b08df56",
@@ -163,6 +163,10 @@
     "evals/conectores_ao_vivo_3.2.1.json": {
       "sha256": "b19568da538ca88715de4decea99e1bca9415d9ddbc750eb17f777e150652559",
       "tamanho_bytes": 882
+    },
+    "evals/homologacao_windows_3.2.2.json": {
+      "sha256": "f0aa7fd5b9f5ca756358d475ffd0a3871862f10d642a671775cfcd6ba8c8b0ee",
+      "tamanho_bytes": 3053
     },
     "evals/resultados_ev_3.2.1.json": {
       "sha256": "8ac1670d11546a2f2117ecb3a0adfcff46295fb0155cfaafe0ba5ce226bdcbea",
@@ -461,8 +465,8 @@
       "tamanho_bytes": 7508
     },
     "tests/test_html_e_atualizador.py": {
-      "sha256": "37f16643f4991f653f1e2991fbf64d3857d64143c6b530ebe90ecf0eda2ee8da",
-      "tamanho_bytes": 26218
+      "sha256": "4e5535e5282bf9e0dfcd4fa54153decdbaa0a23549108784ced6d3d9415f45da",
+      "tamanho_bytes": 26431
     },
     "tests/test_memoria.py": {
       "sha256": "5042068a91138b6bf51e42f45c44ad74827c0682f74987a713aee2f2bbad11ce",
@@ -493,8 +497,8 @@
       "tamanho_bytes": 4119
     },
     "versao.json": {
-      "sha256": "ba1e108ce34bf89f61427f3fad763b2824ed5c57410cb46631ec4ec8067defd2",
-      "tamanho_bytes": 483
+      "sha256": "aca388ce95f852c0028c263c779d9793415a434283ae186ad5983116b26e81b0",
+      "tamanho_bytes": 725
     }
   },
   "arquivos_raiz_obrigatorios": [
@@ -511,7 +515,7 @@
     "LEIA-ME-INSTALACAO.txt",
     "README.md"
   ],
-  "gerado_em_utc": "2026-12-09T02:09:52+00:00",
+  "gerado_em_utc": "2026-12-09T08:38:33+00:00",
   "pastas_obrigatorias": [
     "skills",
     "engines",
@@ -521,6 +525,6 @@
     "evals",
     "docs"
   ],
-  "total_arquivos": 124,
+  "total_arquivos": 125,
   "versao": "3.2.2"
 }

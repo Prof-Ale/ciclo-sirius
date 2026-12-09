@@ -1,0 +1,80 @@
+{
+  "versao_produto": "3.2.2",
+  "timestamp_utc": "2026-12-09T08:38:13+00:00",
+  "ambiente": {
+    "sistema_operacional": "Windows 11 (10.0.26200)",
+    "arquitetura": "AMD64",
+    "python": "3.14.5",
+    "powershell": "5.1.26100.10248"
+  },
+  "suite_unittest": {
+    "comando": "python -W error::ResourceWarning -m unittest discover -s tests -v",
+    "codigo_saida": 0,
+    "total_executados": 200,
+    "aprovados": 200,
+    "ignorados": 0,
+    "falhas_ou_erros": 0,
+    "duracao_segundos": 67.174,
+    "resource_warnings": 0,
+    "testes_powershell_executados": [
+      "test_atualizar_ps1_substitui_pastas_e_preserva_db_memoria_e_config (test_html_e_atualizador.AtualizadorEGuia.test_atualizar_ps1_substitui_pastas_e_preserva_db_memoria_e_config) ... ok",
+      "test_instalar_ps1_transacional_e_rollback_em_falha_de_copia (test_html_e_atualizador.AtualizadorEGuia.test_instalar_ps1_transacional_e_rollback_em_falha_de_copia) ... ok"
+    ],
+    "cenarios_cobertos_no_windows": [
+      "Allowlist HTTPS bloqueando URL nao autorizada no atualizar.ps1",
+      "Falha de hash SHA-256 e arquivo extra nao declarado rejeitados antes de tocar na instalacao",
+      "Promocao bem-sucedida atualizando ATUALIZAR.bat, removendo obsoletos e preservando *.db/memoria/config",
+      "Falha pos-promocao de tools/check_specs.py acionando rollback automatico",
+      "Falha simulada durante promocao (-SimularFalhaPromocao) com rollback item a item",
+      "instalar.ps1 rejeitando ausencia de manifesto_release.json",
+      "instalar.ps1 com -SimularFalhaCopia realizando rollback completo",
+      "instalar.ps1 com -SimularFalhaCopia -SimularFalhaRollback preservando _backup_install e journal_transacao.json"
+    ]
+  },
+  "verificacao_banco_local_read_only": {
+    "comando": "python tools/verificar_banco.py --db ciclo_memoria.db",
+    "codigo_saida": 0,
+    "resultado": {
+      "ok": true,
+      "somente_leitura": true,
+      "arquivo": "ciclo_memoria.db",
+      "integrity_check": [
+        "ok"
+      ],
+      "tabelas": [
+        "decisoes",
+        "fichas",
+        "post_mortems",
+        "propostas",
+        "resultados_previsao"
+      ],
+      "indices": [
+        "idx_post_mortems_ficha_data"
+      ],
+      "triggers": [
+        "decisoes_no_delete",
+        "decisoes_no_update",
+        "fichas_no_delete",
+        "fichas_no_update",
+        "post_mortems_no_delete",
+        "post_mortems_no_update",
+        "propostas_no_delete",
+        "propostas_no_update",
+        "resultados_previsao_no_delete",
+        "resultados_previsao_no_update"
+      ],
+      "itens_ausentes": [],
+      "contagens": {
+        "decisoes": 0,
+        "fichas": 1,
+        "post_mortems": 1,
+        "propostas": 0,
+        "resultados_previsao": 0
+      },
+      "fichas_verificadas": 1,
+      "fichas_adulteradas": []
+    },
+    "nota": "Arquivo *.db mantido estritamente fora do ZIP de distribuição e fora do repositório Git."
+  },
+  "status_homologacao_windows": "APROVADO"
+}

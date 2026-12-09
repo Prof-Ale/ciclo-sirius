@@ -1012,8 +1012,8 @@ def criar_servidor(
     hooks: dict[str, Any] | None = None,
     csrf_token: str | None = None,
 ) -> ThreadingHTTPServer:
-    """Cria o servidor HTTP local do Painel CICLO Sirius com token CSRF aleatório por sessão."""
-    token_sessao = csrf_token or secrets.token_urlsafe(32)
+    """Cria o servidor HTTP local do Painel CICLO Sirius com token CSRF aleatório por instância do servidor."""
+    token_instancia = csrf_token or secrets.token_urlsafe(32)
     origens = (f"http://127.0.0.1:{port}", f"http://localhost:{port}")
 
     class Handler(BaseHTTPRequestHandler):
@@ -1031,7 +1031,7 @@ def criar_servidor(
             hdrs = {k: v for k, v in self.headers.items()}
             st, ct, corpo = despachar_requisicao(
                 "GET", self.path, headers=hdrs, db_path=db_path, hooks=hooks,
-                origens_permitidas=origens, csrf_token=token_sessao,
+                origens_permitidas=origens, csrf_token=token_instancia,
             )
             self._responder(st, ct, corpo)
 
@@ -1041,12 +1041,12 @@ def criar_servidor(
             hdrs = {k: v for k, v in self.headers.items()}
             st, ct, corpo = despachar_requisicao(
                 "POST", self.path, raw, headers=hdrs, db_path=db_path, hooks=hooks,
-                origens_permitidas=origens, csrf_token=token_sessao,
+                origens_permitidas=origens, csrf_token=token_instancia,
             )
             self._responder(st, ct, corpo)
 
     srv = ThreadingHTTPServer((host, port), Handler)
-    srv.csrf_token = token_sessao  # type: ignore[attr-defined]
+    srv.csrf_token = token_instancia  # type: ignore[attr-defined]
     return srv
 
 

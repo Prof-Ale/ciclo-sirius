@@ -17,7 +17,7 @@ $PastasAlvo = @('skills', 'engines', 'schemas', 'tests', 'tools', 'evals', 'docs
 $ArquivosRaizAtualizaveis = @(
     'versao.json', 'empacotar_v322.py', 'manifesto_release.json', 'COMECE_AQUI.md', 'README.md',
     'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1',
-    'ABRIR_PAINEL.bat', 'GUIA_DE_INSTALACAO_E_USO.md'
+    'ATUALIZAR.bat', 'ABRIR_PAINEL.bat', 'GUIA_DE_INSTALACAO_E_USO.md'
 )
 $AllowlistPrefix = 'https://github.com/Prof-Ale/ciclo-sirius/'
 
