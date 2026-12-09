@@ -1,0 +1,526 @@
+{
+  "arquivos": {
+    "ABRIR_PAINEL.bat": {
+      "sha256": "5d091fb658992e9e35cc1755f8cb1a951ca33319f5bd3b2b13fc0ff3adc32f3b",
+      "tamanho_bytes": 1051
+    },
+    "ATUALIZAR.bat": {
+      "sha256": "0586977bfd0dd5efc604e4c4c3db065965cb13cdd0fc48824d1564a34ddf2a5a",
+      "tamanho_bytes": 148
+    },
+    "COMECE_AQUI.md": {
+      "sha256": "da1f99ccc8a314d6b7ce28efea9e829f30fcc7503d036eab9cca3e5c5b3e0984",
+      "tamanho_bytes": 4155
+    },
+    "GUIA_DE_INSTALACAO_E_USO.md": {
+      "sha256": "d87d5ad8b9cb8f327580b6dcccc9fd19afbad000bac408222e366d637bc3f72b",
+      "tamanho_bytes": 6610
+    },
+    "INSTALAR.bat": {
+      "sha256": "d1131f82869bdd1c5d6fa92ff17750b7fcf326789e466696e7cc749624b06465",
+      "tamanho_bytes": 879
+    },
+    "LEIA-ME-INSTALACAO.txt": {
+      "sha256": "b52059add6785de50b85e79f94430bf426a89fdba82e002d4e5605d29b8b2ff4",
+      "tamanho_bytes": 737
+    },
+    "README.md": {
+      "sha256": "3c330d58cc19b05c8b1ede47e9ab02dcafd9134b8f3ba03807655386ce2b72e1",
+      "tamanho_bytes": 5467
+    },
+    "atualizar.ps1": {
+      "sha256": "05270233e5ed174002afa8c6a334187921194542d838db20199d35cabfd43946",
+      "tamanho_bytes": 16550
+    },
+    "config_atualizacao.json": {
+      "sha256": "6bcad2b3556c4b390c58b4327bf5920327f919302d093c79300dae83d4ae6472",
+      "tamanho_bytes": 735
+    },
+    "docs/01_CONOPS.md": {
+      "sha256": "72bafb49e0555a865315b15aff3cb63a3f9e372e99230402a3494d2a5fd368f1",
+      "tamanho_bytes": 4203
+    },
+    "docs/02_REQUISITOS.md": {
+      "sha256": "3b07da9854e6076581fe68337d05d4144d4dec88c520d02f73cb4229ed1c7aec",
+      "tamanho_bytes": 14244
+    },
+    "docs/03_ICD_CONTRATOS.md": {
+      "sha256": "13b669b15cb652794b565dea3789c8f09c4d5c2dca866fd4a4c31d063dc5587a",
+      "tamanho_bytes": 3708
+    },
+    "docs/04_ANALISE_FALHAS_FMEA.md": {
+      "sha256": "08b08d2710289b6a820734410584de317b0ff60a32836b6ebe7f58864b2b60dc",
+      "tamanho_bytes": 6203
+    },
+    "docs/05_PLANO_VV.md": {
+      "sha256": "582427ae14c4fb136c0dd26ec870cd065f6b6fdf5e2b4e92ccdd313ac44a8125",
+      "tamanho_bytes": 10502
+    },
+    "docs/06_ADR.md": {
+      "sha256": "a95ceee740ca902cfb9566a047c55592a715d698245f4201e9ff36dab097ea00",
+      "tamanho_bytes": 5157
+    },
+    "docs/07_PRONTIDAO_GATES.md": {
+      "sha256": "9a030e0559879034b9253118ac0228487102d341fd8f88ca69368a9e80082c77",
+      "tamanho_bytes": 3947
+    },
+    "docs/CICLO_3.0_ARQUITETURA_MESTRA.md": {
+      "sha256": "eea13fe0a312d803c09a2df0582e65bfd1cb36487876f98f5b7677dcddd4abff",
+      "tamanho_bytes": 15910
+    },
+    "empacotar_v322.py": {
+      "sha256": "8cdb6b5fcaf733229a8da6b4e273acd804bceed8b7b7fd8e2f431198605e0611",
+      "tamanho_bytes": 5655
+    },
+    "engines/__init__.py": {
+      "sha256": "cf2f3938840edc84ed1388bd112f4d3ffafe543579aacd68b3e57af74136f23e",
+      "tamanho_bytes": 135
+    },
+    "engines/__main__.py": {
+      "sha256": "7afeadd4522552160b4980dc798d62c6351e23026023c4dc3f40ef0a286a8f3d",
+      "tamanho_bytes": 51
+    },
+    "engines/audit_engine.py": {
+      "sha256": "1e058164fba982059486b5b56a8ed644e6a30d827693f72aaff4b4b8ede17671",
+      "tamanho_bytes": 11985
+    },
+    "engines/causal_engine.py": {
+      "sha256": "6d96e67d3a4a9c506b5076775ac683acb20087efb05d93b01592ebd31b6756c4",
+      "tamanho_bytes": 5000
+    },
+    "engines/cli.py": {
+      "sha256": "19bd90bd0dd5eaf7a468a365f000ea73fbaa52283b39587fcba269dc2ab18171",
+      "tamanho_bytes": 30071
+    },
+    "engines/common.py": {
+      "sha256": "d856bdb859737dc501af440cf1fa0a72f74128eb7f79b8f8c7e99b73dfcae411",
+      "tamanho_bytes": 8685
+    },
+    "engines/connectors/__init__.py": {
+      "sha256": "f555a58654b1e484820f738c4a6ca914ebfc6c0366e45a5341a6afff3f478439",
+      "tamanho_bytes": 102
+    },
+    "engines/connectors/atualizacao.py": {
+      "sha256": "9818ed6b3b2f2c98e5a428a7350eab78d6be2ccfa7da7017b290a05785332d73",
+      "tamanho_bytes": 3117
+    },
+    "engines/connectors/b3_cotacoes.py": {
+      "sha256": "c65eb6ad30b4e1f6cb4f55c00fae11d4acb73a45e19bc4345268aee2e0488fb7",
+      "tamanho_bytes": 12179
+    },
+    "engines/connectors/base.py": {
+      "sha256": "9ddc8534e989e276c702330deb3833a80b2712678a2523ceab035022801d8b8a",
+      "tamanho_bytes": 1688
+    },
+    "engines/connectors/bcb_sgs.py": {
+      "sha256": "05d00076f9e37f0529d936dd678b526b7a86f5247d2996c11812174798f5e9b3",
+      "tamanho_bytes": 4484
+    },
+    "engines/connectors/cvm_dados.py": {
+      "sha256": "3d9952531433f433b3f7a8133cf958614ca56afea1ac0e383b32561ba6f88458",
+      "tamanho_bytes": 20357
+    },
+    "engines/connectors/ibge_sidra.py": {
+      "sha256": "d7e92bd032b2b53ece149d371d44b732e95b973f0302f55c7f3c9d87a77e42b8",
+      "tamanho_bytes": 3144
+    },
+    "engines/connectors/noticias_feed.py": {
+      "sha256": "e4d23c79069386af7cf31159445e3f3e7703c3e2f6cad8f59c21337aa3865bf8",
+      "tamanho_bytes": 16748
+    },
+    "engines/fundamental_engine.py": {
+      "sha256": "bb9e53267145160993b77ce7d21e749ec246de04f5c48f3eb585802135dd1876",
+      "tamanho_bytes": 11423
+    },
+    "engines/memory_engine.py": {
+      "sha256": "1fc4a4d5157960071c2737e84717a06ff02182653a55b1a3d96b1f0df8e03da7",
+      "tamanho_bytes": 25904
+    },
+    "engines/quant_engine.py": {
+      "sha256": "e7eb440efe8c55e7b9fd6a7b9ff6352dab9346a46fb73e3d9ac1ef9faa89a11b",
+      "tamanho_bytes": 16328
+    },
+    "engines/report_engine.py": {
+      "sha256": "862d3a16504f1765e326d49cfa5b70c71ec88dcebc0d929a12fbbff31d5cc5a9",
+      "tamanho_bytes": 28121
+    },
+    "engines/scenario_engine.py": {
+      "sha256": "6725602653e0d97d46202f4a9fb55bf0b8aa5f15273c5c1bf0678212d2349b05",
+      "tamanho_bytes": 6450
+    },
+    "engines/source_validator.py": {
+      "sha256": "74346bbd40e418acd753cd55c25e80cdbda1ceea39db4758394979586ddae7d1",
+      "tamanho_bytes": 8071
+    },
+    "engines/ui_server.py": {
+      "sha256": "6e7885c10f9b2f1d5f6000da6b8afdc3697ef6b3ca61e5d18f2c0257f724041d",
+      "tamanho_bytes": 55457
+    },
+    "evals/casos_comportamento.json": {
+      "sha256": "b7571207ae3f8cb63eb46f3750b1a9bf5fc01773018dced5f9ad66027b08df56",
+      "tamanho_bytes": 16948
+    },
+    "evals/conectores_ao_vivo_3.2.1.json": {
+      "sha256": "b19568da538ca88715de4decea99e1bca9415d9ddbc750eb17f777e150652559",
+      "tamanho_bytes": 882
+    },
+    "evals/resultados_ev_3.2.1.json": {
+      "sha256": "8ac1670d11546a2f2117ecb3a0adfcff46295fb0155cfaafe0ba5ce226bdcbea",
+      "tamanho_bytes": 15680
+    },
+    "evals/resultados_ev_3.2.2.json": {
+      "sha256": "1bca25ecfd73c8d720e4e3b39cb4ce9ff43cc40255293e4bec1340a038b6c2c0",
+      "tamanho_bytes": 65524
+    },
+    "instalar.ps1": {
+      "sha256": "af3d90fd65bcb7080bb44c51b78524c5df588417179bba698fdbfe1f0ccf71ff",
+      "tamanho_bytes": 23228
+    },
+    "schemas/cotacao_usuario.schema.json": {
+      "sha256": "2a5df404aaa0dfd2350886069b0a5e75f4d6a7736a930e1bc8ac8fc92e16df68",
+      "tamanho_bytes": 1954
+    },
+    "schemas/evidencia.schema.json": {
+      "sha256": "faa6a412b7f67db101d75de773d5c5a69eb18404900d692bb47f3943f21f14f7",
+      "tamanho_bytes": 1104
+    },
+    "schemas/examples/cotacao_usuario.invalido_divergente_sem_os_dois_valores.json": {
+      "sha256": "a61119745fd3725fc28ae5d66862dd502a74857fe6e75b9a15a15477e06f68e8",
+      "tamanho_bytes": 237
+    },
+    "schemas/examples/cotacao_usuario.invalido_sem_horario_confianca_normal.json": {
+      "sha256": "52d96e45e442953bb29ae449290e0fc803c556c1f5ab562cd4ec850bcf1392ed",
+      "tamanho_bytes": 294
+    },
+    "schemas/examples/cotacao_usuario.invalido_sem_horario_sem_confianca.json": {
+      "sha256": "46f3231fabfae0355ab60fe42da035ce978162078a088a9ae1bf488e0b90c51a",
+      "tamanho_bytes": 261
+    },
+    "schemas/examples/cotacao_usuario.valido.json": {
+      "sha256": "d2ae2d89c7864a563cda13d60672c47b1ae6c140133234ba31f0320d9e6ac0d7",
+      "tamanho_bytes": 283
+    },
+    "schemas/examples/cotacao_usuario.valido_sem_horario_rebaixada.json": {
+      "sha256": "483fe75f81d70b884805f8b355d131e34d5a16be413163df8bbd336f8ff2c3c2",
+      "tamanho_bytes": 297
+    },
+    "schemas/examples/evidencia.invalido_sem_grupo_origem.json": {
+      "sha256": "f42bbc1c0944dc05c2ea6e8a1e4295575abb768946d85656ef798535761b12c4",
+      "tamanho_bytes": 197
+    },
+    "schemas/examples/evidencia.invalido_tipo_fonte.json": {
+      "sha256": "d7ffa21241413c9ce84c1be1bc6950a40122fb341068a044764329fd8158713c",
+      "tamanho_bytes": 230
+    },
+    "schemas/examples/evidencia.valido.json": {
+      "sha256": "6dbede760602a7697cbe1924b9dfd21979f2606de1a8c7a2695b28547c93d1ba",
+      "tamanho_bytes": 234
+    },
+    "schemas/examples/ficha_v3.invalido_conclusivo_auditor_reprovado.json": {
+      "sha256": "d34de312b0c09f625baf534b9f23466d23c8f769a252bc3ad16b013d9df4e039",
+      "tamanho_bytes": 2395
+    },
+    "schemas/examples/ficha_v3.invalido_conclusivo_calculo_nao_verificado.json": {
+      "sha256": "d7c25f3358278a787e294ca7a94a7d6a5db18a4bea20d3f0227b1d0f51119bf4",
+      "tamanho_bytes": 2409
+    },
+    "schemas/examples/ficha_v3.invalido_conclusivo_com_lacuna.json": {
+      "sha256": "cda00898d086af2d486901b4f935671aefcff1a15ad7fb4e77c0dbc24fbfd229",
+      "tamanho_bytes": 2448
+    },
+    "schemas/examples/ficha_v3.invalido_conclusivo_sem_horario.json": {
+      "sha256": "dfdad6a62ec4155aa8ac1c0494843bcdb9b6239e9afbe9c31bce8ed71a456373",
+      "tamanho_bytes": 2384
+    },
+    "schemas/examples/ficha_v3.invalido_essencial_como_hipotese.json": {
+      "sha256": "377db32b63ceb147df302d64dffbc6128e1c3f08234ef871f05968d4100d887c",
+      "tamanho_bytes": 2412
+    },
+    "schemas/examples/ficha_v3.invalido_selo_alta_fonte_nao_independente.json": {
+      "sha256": "30a1cc56a198455b906745825d39cbba213387f2224546f803d452ee570ccb09",
+      "tamanho_bytes": 2408
+    },
+    "schemas/examples/ficha_v3.invalido_ticker_formato.json": {
+      "sha256": "47e5e2edff72e11c08afb3b09cc481071759ca4ffdba01a7d7edd882c35cda5a",
+      "tamanho_bytes": 2408
+    },
+    "schemas/examples/ficha_v3.valido.json": {
+      "sha256": "05cad12f333c563bb3ac62b12836ce0192b4cde857420cdcc8c55e3b8ab87217",
+      "tamanho_bytes": 2408
+    },
+    "schemas/examples/ficha_v3.valido_provisorio_sem_auditor.json": {
+      "sha256": "e77ad36537848605c7a722f8ac7dcc352ddddf3017318d510634adda0e61e097",
+      "tamanho_bytes": 2421
+    },
+    "schemas/examples/parecer_auditor.invalido_A1_NA.json": {
+      "sha256": "a3ff0c23e9713e521f904639be8695694994e90e6a3f1b48fe7045ab1221cd39",
+      "tamanho_bytes": 960
+    },
+    "schemas/examples/parecer_auditor.invalido_A1_sem_busca.json": {
+      "sha256": "bdd4686f4d03e7e67a82843ddc352c82c08d91d8a798922d1fadc41372bcc149",
+      "tamanho_bytes": 934
+    },
+    "schemas/examples/parecer_auditor.invalido_aprovado_com_A1_falhou.json": {
+      "sha256": "c6f302303fb8b80c273fe6634252ae5c1614d29d2fbde0bc72d06a0cf9276a73",
+      "tamanho_bytes": 950
+    },
+    "schemas/examples/parecer_auditor.invalido_aprovado_com_falha_essencial.json": {
+      "sha256": "07291f1078624b3de11f70645500419e97055dca7ece08e9f6da4af836acb2ec",
+      "tamanho_bytes": 985
+    },
+    "schemas/examples/parecer_auditor.valido.json": {
+      "sha256": "9c1b85685315dd1d642651af9c3edf507ec47121591236cfe1c8b81a56a354f5",
+      "tamanho_bytes": 987
+    },
+    "schemas/examples/resultado_motor.invalido_amostra_pequena_sem_aviso.json": {
+      "sha256": "8b670f2d688cee98f15aac70a6edfff9a1708f3cad3b74a9e6959f3b670e1ebb",
+      "tamanho_bytes": 267
+    },
+    "schemas/examples/resultado_motor.invalido_motor_desconhecido.json": {
+      "sha256": "2f1b14f7dddc733151a137c456fd0358fa33bd73dabc9159a41dd62a5ce0f7fc",
+      "tamanho_bytes": 263
+    },
+    "schemas/examples/resultado_motor.invalido_sem_data_referencia.json": {
+      "sha256": "7664f65a2166cd54b26492f5342545635cc3431c0f8385fdf3b7d76757e55cf4",
+      "tamanho_bytes": 233
+    },
+    "schemas/examples/resultado_motor.valido.json": {
+      "sha256": "16c22c27411eafca22278ca3eec4a54404c5c96fcd8f15d02787364fc28f0acc",
+      "tamanho_bytes": 268
+    },
+    "schemas/examples/resultado_motor.valido_amostra_pequena_com_aviso.json": {
+      "sha256": "56e33eedce2096c0641c11ca8a4935d3ab4e44efd49103cef23fbcf41f0737bf",
+      "tamanho_bytes": 292
+    },
+    "schemas/examples/resultado_motor.valido_scenario_amostra_pequena_sem_aviso.json": {
+      "sha256": "f31ad564a30deb9bd5f14b1693adb372da11895177a42375950231022f4f156b",
+      "tamanho_bytes": 271
+    },
+    "schemas/ficha_v3.schema.json": {
+      "sha256": "a6e7fc352b386ecc6d8f8c089c383c16cdbe17d3c0b0d59d4eef4b997e7ffd74",
+      "tamanho_bytes": 7889
+    },
+    "schemas/parecer_auditor.schema.json": {
+      "sha256": "2a35c73f6fb5015d5e06b2425b8c473e9e63dc045f16fb4ac2e43ca77ee140f5",
+      "tamanho_bytes": 2665
+    },
+    "schemas/resultado_motor.schema.json": {
+      "sha256": "293d938391a18327ca1103a82facb509b4643ee7e21bf3901a5a1fb641e36137",
+      "tamanho_bytes": 2218
+    },
+    "skills/ciclo-auditor/SKILL.md": {
+      "sha256": "e147e47945da2dd82528bb648e1f6d6b0d1c6a86c9e3f4ef773d8125381cbe87",
+      "tamanho_bytes": 4692
+    },
+    "skills/ciclo-core/SKILL.md": {
+      "sha256": "e46940ba296ff956d50d68e95f7af47e3fdc089b6c93db73b9093b4a2572aa93",
+      "tamanho_bytes": 11684
+    },
+    "skills/ciclo-core/references/atribuicao-causal.md": {
+      "sha256": "2af5ff66ffd0af079d3eaacd4d060cd984e7b6137bbbc0257e65252164e67fb0",
+      "tamanho_bytes": 3700
+    },
+    "skills/ciclo-core/references/auditoria.md": {
+      "sha256": "a89e0a8c5c0739bd476bb69d10fa591c1781b5188ba2643017daf9096efaa6b4",
+      "tamanho_bytes": 3278
+    },
+    "skills/ciclo-core/references/autonomia-orcamento.md": {
+      "sha256": "5a0817397191101bfc47b9f1445081f5e58565a1b6d5666c82f95a050459b4bc",
+      "tamanho_bytes": 2999
+    },
+    "skills/ciclo-core/references/cenarios-sensibilidade.md": {
+      "sha256": "4a542642016c543bd27c6f41112c4bee653a745f06c1aacd8bcfb46355550aaf",
+      "tamanho_bytes": 2660
+    },
+    "skills/ciclo-core/references/contradicao-protocolo.md": {
+      "sha256": "32d8b74b4b9fa9a164e81d1e123bc3811fe995897ffba78be6c08292034bd8db",
+      "tamanho_bytes": 2896
+    },
+    "skills/ciclo-core/references/dados-do-usuario.md": {
+      "sha256": "a3d1515dad18b32083a50f3f14f84b4d5cea9f814768bd8ff3298de6fe43844a",
+      "tamanho_bytes": 3287
+    },
+    "skills/ciclo-core/references/especialistas/bancos-seguradoras.md": {
+      "sha256": "1e3f4942063b3d986d64db1847d6134c0af8a458739e3f0ecda87910ed45658f",
+      "tamanho_bytes": 1430
+    },
+    "skills/ciclo-core/references/especialistas/commodities-estatais.md": {
+      "sha256": "00418400566f7c72c20a59911f6ddbbc22cbafd1f59ab8fb73b1f0ea1a2b9bac",
+      "tamanho_bytes": 1405
+    },
+    "skills/ciclo-core/references/especialistas/etfs-bdrs.md": {
+      "sha256": "00c69d00abe269891e2abcbb7f134d11cc5200e151b251b70eb94ca881e188d6",
+      "tamanho_bytes": 1260
+    },
+    "skills/ciclo-core/references/especialistas/fiis.md": {
+      "sha256": "eff7e2be6a18efa4bb7d12b7d7a767923d061213c8b1e18bd4997775a0c94ecc",
+      "tamanho_bytes": 1337
+    },
+    "skills/ciclo-core/references/especialistas/varejo-consumo.md": {
+      "sha256": "eef3a18413cc1a935341c102fb4f725fd23644625014fbe3c7472ce0c5f651d9",
+      "tamanho_bytes": 1411
+    },
+    "skills/ciclo-core/references/ficha-acompanhamento.md": {
+      "sha256": "d53dc24bf84942851e6534941fbc4ce2e9404e4b96aad29cee9cbbc4a17b1b72",
+      "tamanho_bytes": 2231
+    },
+    "skills/ciclo-core/references/ficha-v3.md": {
+      "sha256": "8e5e624e2c06d30b932d7cac75e46d4fa06c650ae1bc29cf042fea437c76a85d",
+      "tamanho_bytes": 4292
+    },
+    "skills/ciclo-core/references/fontes-oficiais.md": {
+      "sha256": "a625402eabcc401daa2b54865deb663a9ae0f608917b947a4332a1a138ec7ca5",
+      "tamanho_bytes": 3555
+    },
+    "skills/ciclo-core/references/mapa-politica-b3.md": {
+      "sha256": "cda88933e19d6f1f20fe680e890eec2f8d7abcb6f4f433479e5bc1f204b361dd",
+      "tamanho_bytes": 5469
+    },
+    "skills/ciclo-core/references/modelo-relatorio.md": {
+      "sha256": "c750146f455efd7a3844733fd7cacd5691a877901c0567a719158d62aa3d02b2",
+      "tamanho_bytes": 4548
+    },
+    "skills/ciclo-core/references/radar-noticias.md": {
+      "sha256": "f9e8896d2aadd8826ae62c03693f6025affcee4251388b0c67629d1a684da069",
+      "tamanho_bytes": 6145
+    },
+    "skills/ciclo-core/references/roteiro-de-pesquisa.md": {
+      "sha256": "ee7d35a67a68c613e31bb4a913b7ccaa25e8287505788f3259829c319d89ba02",
+      "tamanho_bytes": 4051
+    },
+    "skills/ciclo-core/references/suficiencia-evidencia.md": {
+      "sha256": "1ec54da35cfd8aba97dfebcb5f53e6d78a6af2a31d4c6ac9e7978f0016fa8fb9",
+      "tamanho_bytes": 3606
+    },
+    "skills/ciclo-core/references/tradutor-economes.md": {
+      "sha256": "8dd22b30bb494960a895f21449b9b7d22a014ec10b9e93cafac9395820b36e6b",
+      "tamanho_bytes": 4480
+    },
+    "skills/ciclo-quant/SKILL.md": {
+      "sha256": "9b09e61a037aad7247ade10459b850ebd4e9cf2e7feed1dd116a902a16aea4e0",
+      "tamanho_bytes": 5773
+    },
+    "tests/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tamanho_bytes": 0
+    },
+    "tests/fixtures/serie_ref.json": {
+      "sha256": "381c2f295a52396adf32c7b7a11d5708c9e16a608c129a01969f89d64c20dfc1",
+      "tamanho_bytes": 17201
+    },
+    "tests/helpers.py": {
+      "sha256": "6541abdbfe903458fa757b5d83e97802c0e0a1abae1decd2bd33569189e6d385",
+      "tamanho_bytes": 1441
+    },
+    "tests/historico/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tamanho_bytes": 0
+    },
+    "tests/historico/caso_sintetico_01.json": {
+      "sha256": "48cb28bd1f4984b8c176d602638f4b786d69bcd335bd356f375a7d9539785fb0",
+      "tamanho_bytes": 11834
+    },
+    "tests/historico/test_historico.py": {
+      "sha256": "02351816d9f073e45e739bed29d263f58e52d1ddcac6a406fa1948048860b358",
+      "tamanho_bytes": 5067
+    },
+    "tests/test_auditoria.py": {
+      "sha256": "cc9600a9d27cd7f7e63ac5eb12cff68fff1cc874f67f78fdbac8114498a0fa0f",
+      "tamanho_bytes": 7694
+    },
+    "tests/test_causal.py": {
+      "sha256": "1672b25afcb4eb0703a937b5f72db108e0ac3675737370f3b2025e53fc47f7d2",
+      "tamanho_bytes": 5285
+    },
+    "tests/test_cenarios_de_falha.py": {
+      "sha256": "80d55be2f1f23c109f4467c3095166bfc0f3309c555a01449698f8e8c92ad1cb",
+      "tamanho_bytes": 4284
+    },
+    "tests/test_cenarios_relatorio.py": {
+      "sha256": "7381716932b1658520a87c3077e36f6d806347e83ddba7a5f6ea21aeeeb5eb7d",
+      "tamanho_bytes": 7085
+    },
+    "tests/test_cli.py": {
+      "sha256": "df5c92f0da28803fdfb58aae0d0820dbe9591da84b1117637784ff727ff3fb08",
+      "tamanho_bytes": 10830
+    },
+    "tests/test_comportamento.py": {
+      "sha256": "a43a81cbb49065f329cf5e3116955b1572229386c19edf3223919a4e581772f7",
+      "tamanho_bytes": 7458
+    },
+    "tests/test_conectores.py": {
+      "sha256": "4de0f1941b5228c0a32685b2c98952e0e2df924addffec0b13622c3c9412756c",
+      "tamanho_bytes": 27558
+    },
+    "tests/test_fontes.py": {
+      "sha256": "86a008c35ccb1f5d8c868125c6184b8bcd10ead899651e72d9f12a536aa05d5e",
+      "tamanho_bytes": 5459
+    },
+    "tests/test_fundamental.py": {
+      "sha256": "49d2b12f3cb7e13dde3baa153ebb1922d4027329c909d89cd41d15f3e80a71b4",
+      "tamanho_bytes": 7508
+    },
+    "tests/test_html_e_atualizador.py": {
+      "sha256": "37f16643f4991f653f1e2991fbf64d3857d64143c6b530ebe90ecf0eda2ee8da",
+      "tamanho_bytes": 26218
+    },
+    "tests/test_memoria.py": {
+      "sha256": "5042068a91138b6bf51e42f45c44ad74827c0682f74987a713aee2f2bbad11ce",
+      "tamanho_bytes": 6216
+    },
+    "tests/test_post_mortem.py": {
+      "sha256": "4b93874d7784293e62c31536fb64df4ef07c0c515e9e44885ae7176b13b01514",
+      "tamanho_bytes": 12165
+    },
+    "tests/test_quant.py": {
+      "sha256": "85e4e751f9d26a622fdc71e56d48694e96cf245d2f58e7104149fadd2c14c0a6",
+      "tamanho_bytes": 11923
+    },
+    "tests/test_ui_server.py": {
+      "sha256": "e67dbbb1b353a2b073e89bf59cc6b454d22c3945fc1ad6bf2c4309178ff559c0",
+      "tamanho_bytes": 20112
+    },
+    "tools/check_specs.py": {
+      "sha256": "40a66bd21003f2576f6df4f5250908cc6b2ffc0fb81044f56f26069e0d91aebc",
+      "tamanho_bytes": 15834
+    },
+    "tools/validar_conectores.py": {
+      "sha256": "fc27704605829a456a7df9d2e7683ff9ba4b82d6d285a214540085d001775e43",
+      "tamanho_bytes": 4268
+    },
+    "tools/verificar_banco.py": {
+      "sha256": "80e6440aa0458293802e60b6aa17e29a04a3ef1d19a1b98dee0d32d6d6a758b5",
+      "tamanho_bytes": 4119
+    },
+    "versao.json": {
+      "sha256": "ba1e108ce34bf89f61427f3fad763b2824ed5c57410cb46631ec4ec8067defd2",
+      "tamanho_bytes": 483
+    }
+  },
+  "arquivos_raiz_obrigatorios": [
+    "versao.json",
+    "empacotar_v322.py",
+    "COMECE_AQUI.md",
+    "GUIA_DE_INSTALACAO_E_USO.md",
+    "INSTALAR.bat",
+    "instalar.ps1",
+    "ABRIR_PAINEL.bat",
+    "ATUALIZAR.bat",
+    "atualizar.ps1",
+    "config_atualizacao.json",
+    "LEIA-ME-INSTALACAO.txt",
+    "README.md"
+  ],
+  "gerado_em_utc": "2026-12-09T01:59:45+00:00",
+  "pastas_obrigatorias": [
+    "skills",
+    "engines",
+    "schemas",
+    "tests",
+    "tools",
+    "evals",
+    "docs"
+  ],
+  "total_arquivos": 124,
+  "versao": "3.2.2"
+}

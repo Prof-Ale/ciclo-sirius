@@ -1,8 +1,8 @@
 """Verificador somente leitura de integridade e inventário do banco SQLite (ciclo_memoria.db).
 
 Abre o banco estritamente em modo read-only (`file:...?mode=ro`, `uri=True`), executa
-`PRAGMA integrity_check`, inventaria tabelas/índices/triggers/contagens e valida os hashes
-SHA-256 das fichas gravadas sem expor dados sensíveis ou conteúdo bruto.
+`PRAGMA integrity_check`, valida tabelas obrigatórias, índice único de pós-mortem,
+gatilhos de imutabilidade e hashes SHA-256 das fichas sem expor dados sensíveis.
 """
 from __future__ import annotations
 
@@ -15,6 +15,15 @@ import sys
 import urllib.parse
 from pathlib import Path
 from typing import Any
+
+TABELAS_OBRIGATORIAS = ("fichas", "post_mortems")
+INDICES_OBRIGATORIOS = ("idx_post_mortems_ficha_data",)
+TRIGGERS_OBRIGATORIOS = (
+    "fichas_no_update",
+    "fichas_no_delete",
+    "post_mortems_no_update",
+    "post_mortems_no_delete",
+)
 
 
 def verificar_banco(caminho_db: str | Path) -> dict[str, Any]:
@@ -62,7 +71,18 @@ def verificar_banco(caminho_db: str | Path) -> dict[str, Any]:
                 if calculado != sha:
                     fichas_adulteradas.append(f"{tk} v{ver}")
 
-    ok = integridade_ok and len(fichas_adulteradas) == 0
+    itens_ausentes: list[str] = []
+    for t in TABELAS_OBRIGATORIAS:
+        if t not in tabelas:
+            itens_ausentes.append(f"tabela:{t}")
+    for idx in INDICES_OBRIGATORIOS:
+        if idx not in indices:
+            itens_ausentes.append(f"indice:{idx}")
+    for trg in TRIGGERS_OBRIGATORIOS:
+        if trg not in triggers:
+            itens_ausentes.append(f"trigger:{trg}")
+
+    ok = integridade_ok and len(fichas_adulteradas) == 0 and len(itens_ausentes) == 0
     return {
         "ok": ok,
         "somente_leitura": True,
@@ -71,6 +91,7 @@ def verificar_banco(caminho_db: str | Path) -> dict[str, Any]:
         "tabelas": tabelas,
         "indices": indices,
         "triggers": triggers,
+        "itens_ausentes": itens_ausentes,
         "contagens": contagens,
         "fichas_verificadas": fichas_total,
         "fichas_adulteradas": fichas_adulteradas,

@@ -1,4 +1,4 @@
-﻿# Atualizador Transacional CICLO Sirius 3.2.2 — allowlist HTTPS, manifesto SHA-256, journal, staging, validacao pos-promocao e rollback item a item.
+﻿# Atualizador Transacional CICLO Sirius 3.2.2 — allowlist HTTPS, manifesto SHA-256 estrito, journal, staging, validacao pos-promocao obrigatoria e rollback item a item.
 # Preserva sempre bancos locais (*.db), pasta memoria/, fichas/ e config_atualizacao.json.
 param(
     [string]$OrigemZip = "",
@@ -15,7 +15,7 @@ $Raiz = if ($PastaDestino) { $PastaDestino } else { Split-Path -Parent $MyInvoca
 $ConfigPath = Join-Path $Raiz 'config_atualizacao.json'
 $PastasAlvo = @('skills', 'engines', 'schemas', 'tests', 'tools', 'evals', 'docs')
 $ArquivosRaizAtualizaveis = @(
-    'versao.json', 'manifesto_release.json', 'COMECE_AQUI.md', 'README.md',
+    'versao.json', 'empacotar_v322.py', 'manifesto_release.json', 'COMECE_AQUI.md', 'README.md',
     'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1',
     'ABRIR_PAINEL.bat', 'GUIA_DE_INSTALACAO_E_USO.md'
 )
@@ -40,33 +40,60 @@ function Achar-PythonReal {
     return $null
 }
 
-function Validar-ManifestoSha256($pastaOrigem) {
+function Validar-ManifestoOrigem($pastaOrigem) {
     $manPath = Join-Path $pastaOrigem 'manifesto_release.json'
     if (-not (Test-Path $manPath)) {
-        throw "Pacote invalido: manifesto_release.json ausente no ZIP."
+        throw "Pacote invalido: manifesto_release.json ausente no pacote."
     }
     $man = Get-Content -Path $manPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if (-not $man.versao -or -not $man.arquivos) {
         throw "Pacote invalido: manifesto_release.json sem campos 'versao' ou 'arquivos'."
     }
-    $props = $man.arquivos.PSObject.Properties
-    $total = 0
-    foreach ($prop in $props) {
-        $rel = $prop.Name
-        $esperado = [string]$prop.Value.sha256
-        $arqPath = Join-Path $pastaOrigem ($rel -replace '/', '\')
-        if (-not (Test-Path $arqPath)) {
-            throw "Falha de integridade: arquivo ausente no pacote extraido ($rel)."
-        }
-        $real = (Get-FileHash -Path $arqPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($real -ne $esperado.ToLowerInvariant()) {
-            throw "Falha de integridade SHA-256 em '$rel': esperado=$esperado real=$real"
-        }
-        $total++
-    }
+    $props = @($man.arquivos.PSObject.Properties)
+    $total = $props.Count
     if ($total -eq 0) {
         throw "Pacote invalido: manifesto_release.json nao lista arquivos."
     }
+    if ($null -eq $man.total_arquivos -or [int]$man.total_arquivos -ne $total) {
+        throw "Pacote invalido: total_arquivos ($($man.total_arquivos)) diverge da quantidade de entradas ($total)."
+    }
+
+    $declarados = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($prop in $props) {
+        $rel = ($prop.Name -replace '/', '\').TrimStart('\')
+        [void]$declarados.Add($rel)
+        $esperado = [string]$prop.Value.sha256
+        $arqPath = Join-Path $pastaOrigem $rel
+        if (-not (Test-Path $arqPath)) {
+            throw "Falha de integridade: arquivo ausente no pacote ($($prop.Name))."
+        }
+        $real = (Get-FileHash -Path $arqPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($real -ne $esperado.ToLowerInvariant()) {
+            throw "Falha de integridade SHA-256 em '$($prop.Name)': esperado=$esperado real=$real"
+        }
+    }
+
+    # Rejeita arquivos extras nao declarados no manifesto dentro das pastas gerenciadas
+    $extras = @()
+    $raizNorm = (Resolve-Path $pastaOrigem).Path.TrimEnd('\')
+    foreach ($pasta in $PastasAlvo) {
+        $dirP = Join-Path $raizNorm $pasta
+        if (Test-Path $dirP) {
+            foreach ($f in @(Get-ChildItem -Path $dirP -Recurse -File -ErrorAction SilentlyContinue)) {
+                $relF = $f.FullName.Substring($raizNorm.Length).TrimStart('\')
+                if ($relF -like '*\__pycache__\*' -or $relF -like '*\.cache_cvm\*' -or $relF -like '*\.pytest_cache\*' -or $f.Extension -eq '.pyc') {
+                    continue
+                }
+                if (-not $declarados.Contains($relF)) {
+                    $extras += $relF
+                }
+            }
+        }
+    }
+    if ($extras.Count -gt 0) {
+        throw ("Falha de integridade: arquivo(s) extra(s) nao declarado(s) no manifesto: " + ($extras -join ', '))
+    }
+
     return @{ Manifesto = $man; TotalValidados = $total }
 }
 
@@ -90,7 +117,7 @@ try {
     New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
     $ZipLocal = Join-Path $TempDir 'release.zip'
 
-    # ---- FASE 1: Obter ZIP (com allowlist HTTPS) e validar manifesto SHA-256 (100% dos arquivos)
+    # ---- FASE 1: Obter ZIP (com allowlist HTTPS) e validar manifesto SHA-256 estrito
     if ($OrigemZip) {
         if (-not (Test-Path $OrigemZip)) {
             throw "Arquivo ZIP informado nao existe: $OrigemZip"
@@ -135,12 +162,12 @@ try {
         throw "Pacote invalido: pasta 'engines/' ausente no ZIP."
     }
 
-    $validMan = Validar-ManifestoSha256 $OrigemConteudo
+    $validMan = Validar-ManifestoOrigem $OrigemConteudo
     $VersaoAlvo = [string]$metaVersao.versao
     $BackupDir = Join-Path $Raiz ("_backup_update_" + $VersaoAlvo)
     Say "Pacote validado: versao $VersaoAlvo ($($validMan.TotalValidados) arquivo(s) com SHA-256 conferido)" Green
 
-    # ---- FASE 2: Preparar staging limpo (_staging_update) apenas com arquivos do pacote validado
+    # ---- FASE 2: Preparar staging limpo (_staging_update)
     Say "[2/6] Preparando staging (_staging_update)..." Cyan
     if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $StagingDir | Out-Null
@@ -160,22 +187,21 @@ try {
         }
     }
 
-    # ---- FASE 3: Smoke test no staging (py_compile nos modulos Python)
+    # ---- FASE 3: Smoke test obrigatorio no staging (Python real obrigatorio)
     Say "[3/6] Executando smoke test no staging..." Cyan
     $pyExe = Achar-PythonReal
-    if ($pyExe) {
-        $pyFiles = @(Get-ChildItem -Path (Join-Path $StagingDir 'engines') -Filter '*.py' -Recurse -File -ErrorAction SilentlyContinue)
-        if ($pyFiles.Count -gt 0) {
-            $caminhosPy = @($pyFiles | ForEach-Object { $_.FullName })
-            & $pyExe -m py_compile @caminhosPy 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                throw "Smoke test falhou: erro de sintaxe Python (py_compile) no staging."
-            }
-        }
-        Say "Smoke test pre-promocao (py_compile em $($pyFiles.Count) arquivo(s)): PASSOU" Green
-    } else {
-        Say "Aviso: Python real nao encontrado no PATH; smoke test py_compile pulado." Yellow
+    if (-not $pyExe) {
+        throw "Python 3.10+ obrigatorio nao encontrado; atualizacao abortada sem tocar na instalacao."
     }
+    $pyFiles = @(Get-ChildItem -Path (Join-Path $StagingDir 'engines') -Filter '*.py' -Recurse -File -ErrorAction SilentlyContinue)
+    if ($pyFiles.Count -gt 0) {
+        $caminhosPy = @($pyFiles | ForEach-Object { $_.FullName })
+        & $pyExe -m py_compile @caminhosPy 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Smoke test falhou: erro de sintaxe Python (py_compile) no staging."
+        }
+    }
+    Say "Smoke test pre-promocao (py_compile em $($pyFiles.Count) arquivo(s)): PASSOU" Green
 
     # ---- FASE 4: Persistir journal_transacao.json, mover para _backup_update_<versao> e promover staging
     Say "[4/6] Gravando journal_transacao.json e promovendo staging com backup ($($BackupDir | Split-Path -Leaf))..." Cyan
@@ -236,8 +262,7 @@ try {
     foreach ($pasta in $PastasNoStaging) {
         $dirProm = Join-Path $Raiz $pasta
         if (Test-Path $dirProm) {
-            $existentes = @(Get-ChildItem -Path $dirProm -Recurse -File -ErrorAction SilentlyContinue)
-            foreach ($f in $existentes) {
+            foreach ($f in @(Get-ChildItem -Path $dirProm -Recurse -File -ErrorAction SilentlyContinue)) {
                 $relF = $f.FullName.Substring($Raiz.Length).TrimStart('\')
                 if ($relF -notlike '*\__pycache__\*' -and $relF -notlike '*\.cache_cvm\*' -and -not $manifestoSet.Contains($relF)) {
                     Remove-Item -Path $f.FullName -Force -ErrorAction SilentlyContinue
@@ -246,36 +271,35 @@ try {
         }
     }
 
-    # ---- FASE 5: Validacao pos-promocao (retendo backup ate passar)
-    Say "[5/6] Validando instalacao promovida (smoke test de importacao + check_specs.py)..." Cyan
-    if ($pyExe) {
-        if (Test-Path (Join-Path $Raiz 'engines\cli.py')) {
-            Push-Location $Raiz
-            try {
-                & $pyExe -c "import engines.cli, engines.memory_engine, engines.ui_server" 2>&1 | Out-Null
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Smoke test pos-promocao falhou na importacao dos motores."
-                }
-            } finally {
-                Pop-Location
+    # ---- FASE 5: Validacao pos-promocao OBRIGATORIA (retendo backup ate passar com codigo 0)
+    Say "[5/6] Validando instalacao promovida (smoke test + tools/check_specs.py obrigatorios)..." Cyan
+    if (Test-Path (Join-Path $Raiz 'engines\cli.py')) {
+        Push-Location $Raiz
+        try {
+            & $pyExe -c "import engines.cli, engines.memory_engine, engines.ui_server" 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "Smoke test pos-promocao falhou na importacao dos motores."
             }
-        }
-        $checkSpecs = Join-Path $Raiz 'tools\check_specs.py'
-        if (Test-Path $checkSpecs) {
-            Push-Location $Raiz
-            try {
-                & $pyExe $checkSpecs 2>&1 | Out-Null
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Validacao pos-promocao falhou: tools/check_specs.py retornou codigo $LASTEXITCODE."
-                }
-            } finally {
-                Pop-Location
-            }
-            Say "Pos-promocao (check_specs.py): PASSOU" Green
+        } finally {
+            Pop-Location
         }
     }
+    $checkSpecs = Join-Path $Raiz 'tools\check_specs.py'
+    if (-not (Test-Path $checkSpecs)) {
+        throw "Validacao pos-promocao falhou: tools/check_specs.py obrigatorio ausente apos promocao."
+    }
+    Push-Location $Raiz
+    try {
+        & $pyExe $checkSpecs 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Validacao pos-promocao falhou: tools/check_specs.py retornou codigo $LASTEXITCODE."
+        }
+    } finally {
+        Pop-Location
+    }
+    Say "Pos-promocao (check_specs.py): PASSOU" Green
 
-    # ---- FASE 6: Commit (limpa backup, staging e journal)
+    # ---- FASE 6: Commit (somente apos check_specs.py retornar 0)
     Say "[6/6] Confirmando transacao e limpando temporarios..." Cyan
     if (Test-Path $BackupDir)   { Remove-Item -Path $BackupDir   -Recurse -Force }
     if (Test-Path $StagingDir)  { Remove-Item -Path $StagingDir  -Recurse -Force }
@@ -332,7 +356,7 @@ try {
             if (Test-Path $JournalPath) { Remove-Item -Path $JournalPath -Force -ErrorAction SilentlyContinue }
             Say "ROLLBACK concluido: instalacao anterior restaurada intacta." Yellow
         } else {
-            Say ("ROLLBACK parcial com avisos: " + ($errosRollback -join '; ')) Red
+            Say ("ROLLBACK parcial com erros (backup preservado em $BackupDir): " + ($errosRollback -join '; ')) Red
         }
     }
     if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force -ErrorAction SilentlyContinue }

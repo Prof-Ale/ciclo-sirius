@@ -1,4 +1,4 @@
-﻿# Instalador Transacional CICLO Sirius 3.2.2 - staging, manifesto SHA-256, backup e rollback automatico. Windows 10/11.
+﻿# Instalador Transacional CICLO Sirius 3.2.2 - staging, manifesto SHA-256 estrito, journal, backup, validacao pos-promocao obrigatoria e rollback seguro. Windows 10/11.
 # Nao exige administrador. Nao mexe em nada fora da pasta CICLO e na instalacao do Python do usuario.
 param(
     [string]$OrigemPasta = "",
@@ -6,7 +6,8 @@ param(
     [switch]$NaoInterativo,
     [switch]$PularPip,
     [switch]$PularConectores,
-    [switch]$SimularFalhaCopia
+    [switch]$SimularFalhaCopia,
+    [switch]$SimularFalhaRollback
 )
 
 $ErrorActionPreference = 'Continue'
@@ -18,11 +19,15 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $Origem = if ($OrigemPasta) { $OrigemPasta } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Alvo   = if ($PastaDestino) { $PastaDestino } else { Join-Path $env:USERPROFILE 'CICLO' }
 $Log    = Join-Path $env:TEMP 'ciclo-instalacao.log'
+$PastasGerenciadas = @('skills', 'engines', 'schemas', 'tests', 'tools', 'evals', 'docs')
+$ArqsRaiz = @(
+    'versao.json', 'empacotar_v322.py', 'manifesto_release.json', 'COMECE_AQUI.md', 'GUIA_DE_INSTALACAO_E_USO.md',
+    'README.md', 'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1',
+    'ATUALIZAR.bat', 'atualizar.ps1', 'ABRIR_PAINEL.bat'
+)
 "Instalacao iniciada em $(Get-Date -Format s)" | Out-File $Log -Encoding utf8
 
-# Chama o Python escolhido com os argumentos dados.
 function Py { $a = @() + $script:py.Pre + $args; & $script:py.Exe @a }
-
 function Say($t, $cor = 'White') { Write-Host $t -ForegroundColor $cor; $t | Out-File $Log -Append -Encoding utf8 }
 function Falha($t) {
     Say ""; Say "PROBLEMA: $t" Red
@@ -92,9 +97,7 @@ function Achar-Antigravity {
         (Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe'),
         (Join-Path $env:ProgramFiles 'Google Antigravity\Antigravity.exe')
     )
-    foreach ($p in $caminhos) {
-        if ($p -and (Test-Path $p)) { return $p }
-    }
+    foreach ($p in $caminhos) { if ($p -and (Test-Path $p)) { return $p } }
     foreach ($cmd in @('antigravity', 'agy')) {
         $c = Get-Command $cmd -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($c -and $c.Source) { return $c.Source }
@@ -119,20 +122,60 @@ function Achar-Antigravity {
 
 function Validar-ManifestoOrigem($pastaOrigem) {
     $manPath = Join-Path $pastaOrigem 'manifesto_release.json'
-    if (-not (Test-Path $manPath)) { return $true }
+    if (-not (Test-Path $manPath)) {
+        throw "Pacote invalido: manifesto_release.json obrigatorio ausente na origem."
+    }
     $man = Get-Content -Path $manPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (-not $man.arquivos) { throw "manifesto_release.json invalido (sem campo 'arquivos')." }
-    foreach ($prop in $man.arquivos.PSObject.Properties) {
-        $rel = $prop.Name
+    if (-not $man.versao -or -not $man.arquivos) {
+        throw "Pacote invalido: manifesto_release.json sem campos 'versao' ou 'arquivos'."
+    }
+    $props = @($man.arquivos.PSObject.Properties)
+    $total = $props.Count
+    if ($total -eq 0) {
+        throw "Pacote invalido: manifesto_release.json nao lista arquivos."
+    }
+    if ($null -eq $man.total_arquivos -or [int]$man.total_arquivos -ne $total) {
+        throw "Pacote invalido: total_arquivos ($($man.total_arquivos)) diverge da quantidade de entradas ($total)."
+    }
+
+    $declarados = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($prop in $props) {
+        $rel = ($prop.Name -replace '/', '\').TrimStart('\')
+        [void]$declarados.Add($rel)
         $esperado = [string]$prop.Value.sha256
-        $arqPath = Join-Path $pastaOrigem ($rel -replace '/', '\')
-        if (-not (Test-Path $arqPath)) { throw "Arquivo ausente no pacote: $rel" }
+        $arqPath = Join-Path $pastaOrigem $rel
+        if (-not (Test-Path $arqPath)) { throw "Arquivo ausente no pacote: $($prop.Name)" }
         $real = (Get-FileHash -Path $arqPath -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($real -ne $esperado.ToLowerInvariant()) {
-            throw "Falha de integridade SHA-256 em '$rel': esperado=$esperado real=$real"
+            throw "Falha de integridade SHA-256 em '$($prop.Name)': esperado=$esperado real=$real"
         }
     }
-    return $true
+
+    # Rejeita arquivos extras nao declarados no manifesto dentro das pastas gerenciadas
+    $extras = @()
+    $raizNorm = (Resolve-Path $pastaOrigem).Path.TrimEnd('\')
+    foreach ($pasta in $PastasGerenciadas) {
+        $dirP = Join-Path $raizNorm $pasta
+        if (Test-Path $dirP) {
+            foreach ($f in @(Get-ChildItem -Path $dirP -Recurse -File -ErrorAction SilentlyContinue)) {
+                $relF = $f.FullName.Substring($raizNorm.Length).TrimStart('\')
+                if ($relF -like '*\__pycache__\*' -or $relF -like '*\.cache_cvm\*' -or $relF -like '*\.pytest_cache\*' -or $f.Extension -eq '.pyc') {
+                    continue
+                }
+                if (-not $declarados.Contains($relF)) {
+                    $extras += $relF
+                }
+            }
+        }
+    }
+    if ($extras.Count -gt 0) {
+        throw ("Falha de integridade: arquivo(s) extra(s) nao declarado(s) no manifesto: " + ($extras -join ', '))
+    }
+    return $man
+}
+
+function Gravar-Journal($caminho, $dados) {
+    $dados | ConvertTo-Json -Depth 6 | Out-File -FilePath $caminho -Encoding utf8
 }
 
 if (-not $NaoInterativo) { try { Clear-Host } catch { } }
@@ -141,7 +184,7 @@ Say ""
 Say "Vou fazer o seguinte neste computador:"
 Say "  1. Verificar se existe Python 3.10 ou superior (real, fora de WindowsApps). Se nao existir, baixar e instalar (so para o seu usuario)."
 Say "  2. Instalar o componente 'jsonschema' do Python (usado nos testes)."
-Say "  3. Copiar o CICLO de forma transacional (staging + backup + rollback) para: $Alvo"
+Say "  3. Copiar o CICLO de forma transacional (manifesto SHA-256 + staging + journal + backup + validacao pos-promocao + rollback) para: $Alvo"
 Say "  4. Rodar a verificacao, os testes e testar as fontes de dados (Banco Central, CVM, IBGE)."
 Say "  5. Verificar se o Google Antigravity esta instalado e mostrar como abrir o CICLO nele."
 Say ""
@@ -152,13 +195,13 @@ if (-not $NaoInterativo) {
     if ($r -notmatch '^[sSyY]') { Say "Instalacao cancelada. Nada foi alterado." Yellow; exit 0 }
 }
 
-# ---- 1. Python
+# ---- 1. Python (obrigatorio)
 Say ""; Say "[1/4] Procurando Python..." Cyan
 $py = Achar-Python
 if ($py) {
     Say "Python ja instalado. Nada a baixar." Green
 } else {
-    if ($NaoInterativo) { Falha "Python 3.10+ nao encontrado em modo nao interativo." }
+    if ($NaoInterativo) { Falha "Python 3.10+ obrigatorio nao encontrado em modo nao interativo." }
     Say "Python nao encontrado. Instalando (pode levar alguns minutos)..." Yellow
     $ok = $false
     if (Get-Command winget -ErrorAction SilentlyContinue) {
@@ -195,20 +238,17 @@ if (-not $PularPip) {
     Say ""; Say "[2/4] Etapa pip pulada (-PularPip)." Yellow
 }
 
-# ---- 3. Copia transacional (staging limpo + manifesto SHA-256 + backup antes de promover + rollback automatico)
-Say ""; Say "[3/4] Copiando o CICLO (modo transacional) para $Alvo ..." Cyan
+# ---- 3. Copia transacional + validacao pos-promocao obrigatoria (retendo backup ate check_specs passar)
+Say ""; Say "[3/4] Copiando e validando o CICLO (modo transacional) para $Alvo ..." Cyan
 $origRes = (Resolve-Path $Origem).Path
 $alvoRes = if (Test-Path $Alvo) { (Resolve-Path $Alvo).Path } else { $Alvo }
+$cod1 = 0
+$cod2 = 0
 if ($origRes -ne $alvoRes) {
     New-Item -ItemType Directory -Force -Path $Alvo | Out-Null
-    $StagingDir = Join-Path $Alvo '_staging_install'
-    $BackupDir  = Join-Path $Alvo '_backup_install'
-    $PastasGerenciadas = @('skills', 'engines', 'schemas', 'tests', 'tools', 'evals', 'docs')
-    $ArqsRaiz = @(
-        'versao.json', 'manifesto_release.json', 'COMECE_AQUI.md', 'GUIA_DE_INSTALACAO_E_USO.md',
-        'README.md', 'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1',
-        'ATUALIZAR.bat', 'atualizar.ps1', 'ABRIR_PAINEL.bat'
-    )
+    $StagingDir  = Join-Path $Alvo '_staging_install'
+    $BackupDir   = Join-Path $Alvo '_backup_install'
+    $JournalPath = Join-Path $Alvo 'journal_transacao.json'
     $PastasNoStaging = @()
     $ArqsNoStaging = @()
     $PastasBackup = @()
@@ -217,7 +257,7 @@ if ($origRes -ne $alvoRes) {
     $prevErrPref = $ErrorActionPreference
     $ErrorActionPreference = 'Stop'
     try {
-        Validar-ManifestoOrigem $Origem | Out-Null
+        $manValid = Validar-ManifestoOrigem $Origem
 
         if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force }
         New-Item -ItemType Directory -Force -Path $StagingDir | Out-Null
@@ -247,9 +287,19 @@ if ($origRes -ne $alvoRes) {
             if ($LASTEXITCODE -ne 0) { throw "Smoke test py_compile falhou no staging do instalador." }
         }
 
-        # Backup da instalacao anterior (preservando *.db, memoria/, fichas/, config_atualizacao.json)
+        # Journal + Backup da instalacao anterior (preservando *.db, memoria/, fichas/, config_atualizacao.json)
         if (Test-Path $BackupDir) { Remove-Item -Path $BackupDir -Recurse -Force }
         New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+        Gravar-Journal $JournalPath @{
+            operacao = "instalacao"
+            versao_alvo = [string]$manValid.versao
+            timestamp_utc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            estado = "INICIADO"
+            backup_dir = $BackupDir
+            staging_dir = $StagingDir
+            pastas_alvo = $PastasNoStaging
+            arquivos_raiz = $ArqsNoStaging
+        }
         $BackupFeito = $true
 
         foreach ($p in $PastasNoStaging) {
@@ -265,6 +315,16 @@ if ($origRes -ne $alvoRes) {
                 Move-Item -Path $dstF -Destination (Join-Path $BackupDir $f) -Force
                 $ArqsBackup += $f
             }
+        }
+
+        Gravar-Journal $JournalPath @{
+            operacao = "instalacao"
+            versao_alvo = [string]$manValid.versao
+            timestamp_utc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            estado = "BACKUP_CONCLUIDO"
+            backup_dir = $BackupDir
+            pastas_backup = $PastasBackup
+            arquivos_backup = $ArqsBackup
         }
 
         if ($SimularFalhaCopia) {
@@ -283,33 +343,98 @@ if ($origRes -ne $alvoRes) {
             Copy-Item -Path (Join-Path $Origem 'config_atualizacao.json') -Destination $cfgDst -Force
         }
 
-        if (Test-Path $BackupDir)  { Remove-Item -Path $BackupDir  -Recurse -Force }
-        if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force }
+        # Validacao pos-promocao OBRIGATORIA (retendo _backup_install ate passar com codigo 0)
+        if (Test-Path (Join-Path $Alvo 'engines\cli.py')) {
+            Push-Location $Alvo
+            try {
+                Py -c "import engines.cli, engines.memory_engine, engines.ui_server" 2>&1 | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "Smoke test pos-promocao falhou na importacao dos motores." }
+            } finally {
+                Pop-Location
+            }
+        }
+        $checkSpecsAlvo = Join-Path $Alvo 'tools\check_specs.py'
+        if (-not (Test-Path $checkSpecsAlvo)) {
+            throw "Validacao pos-promocao falhou: tools/check_specs.py obrigatorio ausente em $Alvo."
+        }
+        Say ""; Say "[4/4] Rodando verificacao pos-promocao obrigatoria (tools/check_specs.py)..." Cyan
+        Push-Location $Alvo
+        try {
+            $saida1 = Py $checkSpecsAlvo 2>&1
+            $cod1 = $LASTEXITCODE
+            $saida1 | Out-File $Log -Append -Encoding utf8
+            $saida1 | Select-Object -Last 14 | ForEach-Object { Write-Host $_ }
+            if ($cod1 -ne 0) {
+                throw "Validacao pos-promocao falhou: tools/check_specs.py retornou codigo $cod1."
+            }
+        } finally {
+            Pop-Location
+        }
+
+        # Commit: somente remove backup e journal apos check_specs.py retornar 0
+        if (Test-Path $BackupDir)   { Remove-Item -Path $BackupDir   -Recurse -Force }
+        if (Test-Path $StagingDir)  { Remove-Item -Path $StagingDir  -Recurse -Force }
+        if (Test-Path $JournalPath) { Remove-Item -Path $JournalPath -Force }
     } catch {
         $msgErro = $_.Exception.Message
-        Say "ERRO na copia transacional: $msgErro" Red
+        Say "ERRO na instalacao transacional: $msgErro" Red
+        $errosRollback = @()
         if ($BackupFeito -and (Test-Path $BackupDir)) {
-            Say "Acionando ROLLBACK automatico do instalador..." Yellow
+            Say "Acionando ROLLBACK automatico item a item do instalador..." Yellow
             foreach ($p in $PastasNoStaging) {
-                try { $d = Join-Path $Alvo $p; if (Test-Path $d) { Remove-Item -Path $d -Recurse -Force } } catch { }
+                try {
+                    $d = Join-Path $Alvo $p
+                    if (Test-Path $d) { Remove-Item -Path $d -Recurse -Force }
+                } catch {
+                    $errosRollback += "Falha ao remover pasta promovida '$p': $($_.Exception.Message)"
+                }
             }
             foreach ($f in $ArqsNoStaging) {
-                try { $df = Join-Path $Alvo $f; if (Test-Path $df) { Remove-Item -Path $df -Force } } catch { }
+                try {
+                    $df = Join-Path $Alvo $f
+                    if (Test-Path $df) { Remove-Item -Path $df -Force }
+                } catch {
+                    $errosRollback += "Falha ao remover arquivo promovido '$f': $($_.Exception.Message)"
+                }
             }
             foreach ($p in $PastasBackup) {
-                try { $bp = Join-Path $BackupDir $p; if (Test-Path $bp) { Move-Item -Path $bp -Destination (Join-Path $Alvo $p) -Force } } catch { }
+                try {
+                    if ($SimularFalhaRollback) { throw "Falha simulada na restauracao da pasta '$p'." }
+                    $bp = Join-Path $BackupDir $p
+                    if (Test-Path $bp) { Move-Item -Path $bp -Destination (Join-Path $Alvo $p) -Force }
+                } catch {
+                    $errosRollback += "Falha ao restaurar pasta '$p': $($_.Exception.Message)"
+                }
             }
             foreach ($f in $ArqsBackup) {
-                try { $bf = Join-Path $BackupDir $f; if (Test-Path $bf) { Move-Item -Path $bf -Destination (Join-Path $Alvo $f) -Force } } catch { }
+                try {
+                    $bf = Join-Path $BackupDir $f
+                    if (Test-Path $bf) { Move-Item -Path $bf -Destination (Join-Path $Alvo $f) -Force }
+                } catch {
+                    $errosRollback += "Falha ao restaurar arquivo '$f': $($_.Exception.Message)"
+                }
             }
-            Remove-Item -Path $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
-            Say "ROLLBACK concluido: instalacao anterior preservada intacta." Yellow
+            if ($errosRollback.Count -eq 0) {
+                Remove-Item -Path $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+                if (Test-Path $JournalPath) { Remove-Item -Path $JournalPath -Force -ErrorAction SilentlyContinue }
+                Say "ROLLBACK concluido: instalacao anterior preservada intacta." Yellow
+            } else {
+                Say ("ROLLBACK INCOMPLETO — backup preservado em $BackupDir; erros: " + ($errosRollback -join '; ')) Red
+            }
         }
         if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force -ErrorAction SilentlyContinue }
         $ErrorActionPreference = $prevErrPref
         Falha $msgErro
     }
     $ErrorActionPreference = $prevErrPref
+} else {
+    $checkSpecsLocal = Join-Path $Alvo 'tools\check_specs.py'
+    if (-not (Test-Path $checkSpecsLocal)) { Falha "tools/check_specs.py obrigatorio ausente em $Alvo." }
+    Set-Location $Alvo
+    $saida1 = Py $checkSpecsLocal 2>&1
+    $cod1 = $LASTEXITCODE
+    $saida1 | Out-File $Log -Append -Encoding utf8
+    $saida1 | Select-Object -Last 14 | ForEach-Object { Write-Host $_ }
 }
 
 $bat = Join-Path $Alvo 'VERIFICAR.bat'
@@ -330,17 +455,7 @@ $batPainel = Join-Path $Alvo 'ABRIR_PAINEL.bat'
 ) | Out-File $batPainel -Encoding ascii
 Say "Copiado. Para abrir o painel visual, de duplo clique em ABRIR_PAINEL.bat; para repetir testes, VERIFICAR.bat." Green
 
-# ---- 4. verificar
 Set-Location $Alvo
-$cod1 = 0
-$cod2 = 0
-if (Test-Path (Join-Path $Alvo 'tools\check_specs.py')) {
-    Say ""; Say "[4/4] Rodando verificacao e testes (alguns segundos)..." Cyan
-    $saida1 = Py tools\check_specs.py 2>&1
-    $cod1 = $LASTEXITCODE
-    $saida1 | Out-File $Log -Append -Encoding utf8
-    $saida1 | Select-Object -Last 14 | ForEach-Object { Write-Host $_ }
-}
 if (-not $PularConectores -and (Test-Path (Join-Path $Alvo 'tools\validar_conectores.py'))) {
     Say ""; Say "Testando fontes de dados na internet..." Cyan
     $saida2 = Py tools\validar_conectores.py 2>&1

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent
 PASTAS_OBRIGATORIAS = ["skills", "engines", "schemas", "tests", "tools", "evals", "docs"]
 ARQUIVOS_RAIZ_OBRIGATORIOS = [
     "versao.json",
+    "empacotar_v322.py",
     "COMECE_AQUI.md",
     "GUIA_DE_INSTALACAO_E_USO.md",
     "INSTALAR.bat",
@@ -90,6 +91,9 @@ def empacotar(raiz: Path = ROOT, destino_zip: Path | None = None) -> tuple[Path,
         "arquivos": arquivos_manifesto,
     }
     manifesto_bytes = json.dumps(manifesto, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8")
+
+    # Grava manifesto_release.json também na raiz do repositório (sem auto-hash) para sincronismo com a branch main
+    (raiz / "manifesto_release.json").write_bytes(manifesto_bytes)
 
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for p, rel in arquivos_coletados:

@@ -161,23 +161,35 @@ class AtualizadorEGuia(unittest.TestCase):
     def test_atualizar_ps1_substitui_pastas_e_preserva_db_memoria_e_config(self):
         import hashlib
 
-        def _criar_zip_com_manifesto(zip_path: Path, versao: str, arquivos: dict[str, bytes], corromper_hash: str | None = None):
+        def _criar_zip_com_manifesto(
+            zip_path: Path,
+            versao: str,
+            arquivos: dict[str, bytes],
+            corromper_hash: str | None = None,
+            extras_nao_declarados: dict[str, bytes] | None = None,
+            total_forcado: int | None = None,
+        ):
             man_arqs = {}
             for rel, raw in arquivos.items():
                 h = hashlib.sha256(raw).hexdigest()
                 if corromper_hash == rel:
                     h = "0" * 64
                 man_arqs[rel] = {"sha256": h, "tamanho_bytes": len(raw)}
-            man = {"versao": versao, "total_arquivos": len(man_arqs), "arquivos": man_arqs}
+            man = {
+                "versao": versao,
+                "total_arquivos": len(man_arqs) if total_forcado is None else total_forcado,
+                "arquivos": man_arqs,
+            }
             with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
                 for rel, raw in arquivos.items():
+                    zf.writestr(f"ciclo-main/{rel}", raw)
+                for rel, raw in (extras_nao_declarados or {}).items():
                     zf.writestr(f"ciclo-main/{rel}", raw)
                 zf.writestr("ciclo-main/manifesto_release.json", json.dumps(man, ensure_ascii=False))
 
         with tempfile.TemporaryDirectory() as tmp:
             destino = Path(tmp) / "instalacao"
             destino.mkdir()
-            # Estado anterior do usuário (incluindo arquivo obsoleto que deve ser removido na atualização)
             (destino / "engines").mkdir()
             (destino / "engines" / "versao.txt").write_text("antiga", encoding="utf-8")
             (destino / "engines" / "obsoleto.txt").write_text("remover", encoding="utf-8")
@@ -195,7 +207,7 @@ class AtualizadorEGuia(unittest.TestCase):
             self.assertNotEqual(p_url.returncode, 0)
             self.assertIn("allowlist", (p_url.stdout + p_url.stderr).lower())
 
-            # 1. Falha de hash SHA-256 no manifesto bloqueia antes de tocar na instalação
+            # 1. Falha de hash SHA-256 ou arquivo extra não declarado bloqueia antes de tocar na instalação
             zip_hash_ruim = Path(tmp) / "hash_invalido.zip"
             _criar_zip_com_manifesto(
                 zip_hash_ruim, "3.2.2",
@@ -203,6 +215,7 @@ class AtualizadorEGuia(unittest.TestCase):
                     "versao.json": b'{"versao": "3.2.2"}',
                     "engines/versao.txt": b"adulterada",
                     "engines/ok.py": b"X = 1\n",
+                    "tools/check_specs.py": b"print('OK')\n",
                 },
                 corromper_hash="engines/versao.txt",
             )
@@ -215,9 +228,27 @@ class AtualizadorEGuia(unittest.TestCase):
             self.assertNotEqual(p_hash.returncode, 0)
             self.assertIn("SHA-256", p_hash.stdout + p_hash.stderr)
             self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "antiga")
-            self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"SQLITE_DADOS_USUARIO")
 
-            # 2. Atualização válida com manifesto SHA-256 promove, remove obsoleto e preserva dados locais
+            zip_extra = Path(tmp) / "com_extra.zip"
+            _criar_zip_com_manifesto(
+                zip_extra, "3.2.2",
+                {
+                    "versao.json": b'{"versao": "3.2.2"}',
+                    "engines/ok.py": b"X = 1\n",
+                    "tools/check_specs.py": b"print('OK')\n",
+                },
+                extras_nao_declarados={"engines/intruso.py": b"X = 999\n"},
+            )
+            p_extra = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(ROOT / "atualizar.ps1"),
+                 "-OrigemZip", str(zip_extra), "-PastaDestino", str(destino)],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_extra.returncode, 0)
+            self.assertIn("extra", (p_extra.stdout + p_extra.stderr).lower())
+
+            # 2. Atualização válida com manifesto SHA-256 + check_specs.py promove, remove obsoleto e preserva dados locais
             zip_path = Path(tmp) / "release.zip"
             _criar_zip_com_manifesto(
                 zip_path, "3.2.2",
@@ -227,6 +258,7 @@ class AtualizadorEGuia(unittest.TestCase):
                     "engines/ok.py": b"X = 1\n",
                     "skills/skill_nova.md": b"ok",
                     "docs/doc_novo.md": b"ok",
+                    "tools/check_specs.py": b"print('OK')\n",
                 },
             )
             proc = subprocess.run(
@@ -244,25 +276,26 @@ class AtualizadorEGuia(unittest.TestCase):
             self.assertFalse((destino / "journal_transacao.json").exists())
             self.assertFalse((destino / "_backup_update_3.2.2").exists())
 
-            # 3. Rollback 1: ZIP com erro de sintaxe Python reprova no smoke test antes de tocar na instalação
-            zip_ruim = Path(tmp) / "quebrado.zip"
+            # 3. Rollback 1: check_specs.py pós-promoção falhando aciona rollback e restaura versão anterior
+            zip_check_fail = Path(tmp) / "check_fail.zip"
             _criar_zip_com_manifesto(
-                zip_ruim, "9.0.0",
+                zip_check_fail, "3.2.3",
                 {
-                    "versao.json": b'{"versao": "9.0.0"}',
-                    "engines/quebrado.py": b"def sintaxe_invalida(:\n",
-                    "engines/versao.txt": b"corrompida",
+                    "versao.json": b'{"versao": "3.2.3"}',
+                    "engines/versao.txt": b"quebrada-pos-promocao",
+                    "engines/ok.py": b"X = 1\n",
+                    "tools/check_specs.py": b"raise SystemExit(1)\n",
                 },
             )
-            p_smoke = subprocess.run(
+            p_cf = subprocess.run(
                 ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                  "-File", str(ROOT / "atualizar.ps1"),
-                 "-OrigemZip", str(zip_ruim), "-PastaDestino", str(destino)],
+                 "-OrigemZip", str(zip_check_fail), "-PastaDestino", str(destino)],
                 capture_output=True, text=True,
             )
-            self.assertNotEqual(p_smoke.returncode, 0)
+            self.assertNotEqual(p_cf.returncode, 0)
+            self.assertIn("ROLLBACK", p_cf.stdout)
             self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-3.2.2")
-            self.assertFalse((destino / "_staging_update").exists())
 
             # 4. Rollback 2: falha simulada durante a promoção restaura _backup_update_3.2.2 item a item
             p_rb = subprocess.run(
@@ -279,19 +312,48 @@ class AtualizadorEGuia(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32" and shutil.which("powershell"), "Teste específico de PowerShell no Windows")
     def test_instalar_ps1_transacional_e_rollback_em_falha_de_copia(self):
+        import hashlib
+
+        def _gravar_manifesto(pasta: Path, versao: str = "3.2.2"):
+            arqs = {}
+            for p in sorted(pasta.rglob("*")):
+                if p.is_file() and p.name != "manifesto_release.json":
+                    rel = p.relative_to(pasta).as_posix()
+                    raw = p.read_bytes()
+                    arqs[rel] = {"sha256": hashlib.sha256(raw).hexdigest(), "tamanho_bytes": len(raw)}
+            man = {"versao": versao, "total_arquivos": len(arqs), "arquivos": arqs}
+            (pasta / "manifesto_release.json").write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+
         with tempfile.TemporaryDirectory() as tmp:
             origem = Path(tmp) / "pacote_novo"
             destino = Path(tmp) / "ciclo_existente"
             (origem / "engines").mkdir(parents=True)
+            (origem / "tools").mkdir(parents=True)
             (origem / "engines" / "versao.txt").write_text("nova-instalacao", encoding="utf-8")
             (origem / "engines" / "ok.py").write_text("A = 2\n", encoding="utf-8")
+            (origem / "tools" / "check_specs.py").write_text("print('OK')\n", encoding="utf-8")
             (origem / "versao.json").write_text('{"versao": "3.2.2"}', encoding="utf-8")
 
             (destino / "engines").mkdir(parents=True)
             (destino / "engines" / "versao.txt").write_text("instalacao-previa", encoding="utf-8")
             (destino / "ciclo_memoria.db").write_bytes(b"DB_PREVIA_INTACTA")
 
-            # Falha simulada durante promoção da cópia deve acionar ROLLBACK e restaurar instalação prévia
+            # 1. Sem manifesto_release.json, instalar.ps1 DEVE falhar antes de tocar no destino
+            p_sem_man = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(ROOT / "instalar.ps1"),
+                 "-OrigemPasta", str(origem), "-PastaDestino", str(destino),
+                 "-NaoInterativo", "-PularPip", "-PularConectores"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_sem_man.returncode, 0)
+            self.assertIn("manifesto_release.json", p_sem_man.stdout + p_sem_man.stderr)
+            self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "instalacao-previa")
+
+            # Gera manifesto válido na origem
+            _gravar_manifesto(origem, "3.2.2")
+
+            # 2. Falha simulada durante promoção da cópia aciona ROLLBACK e restaura instalação prévia
             p_fail = subprocess.run(
                 ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                  "-File", str(ROOT / "instalar.ps1"),
@@ -304,9 +366,29 @@ class AtualizadorEGuia(unittest.TestCase):
             self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "instalacao-previa")
             self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"DB_PREVIA_INTACTA")
             self.assertFalse((destino / "_backup_install").exists())
-            self.assertFalse((destino / "_staging_install").exists())
+            self.assertFalse((destino / "journal_transacao.json").exists())
 
-            # Instalação limpa sem falha promove e preserva o banco local
+            # 3. Se o próprio ROLLBACK falhar, _backup_install e journal_transacao.json são PRESERVADOS
+            p_rb_fail = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(ROOT / "instalar.ps1"),
+                 "-OrigemPasta", str(origem), "-PastaDestino", str(destino),
+                 "-NaoInterativo", "-PularPip", "-PularConectores", "-SimularFalhaCopia", "-SimularFalhaRollback"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(p_rb_fail.returncode, 0)
+            self.assertIn("ROLLBACK INCOMPLETO", p_rb_fail.stdout)
+            self.assertTrue((destino / "_backup_install").is_dir())
+            self.assertTrue((destino / "journal_transacao.json").is_file())
+            self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"DB_PREVIA_INTACTA")
+
+            # Restaura manualmente o backup preservado para testar a instalação limpa
+            shutil.rmtree(destino / "_backup_install")
+            (destino / "journal_transacao.json").unlink()
+            (destino / "engines").mkdir(exist_ok=True)
+            (destino / "engines" / "versao.txt").write_text("instalacao-previa", encoding="utf-8")
+
+            # 4. Instalação limpa com manifesto + check_specs.py promove, limpa backup/journal e preserva banco local
             p_ok = subprocess.run(
                 ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                  "-File", str(ROOT / "instalar.ps1"),
@@ -317,11 +399,14 @@ class AtualizadorEGuia(unittest.TestCase):
             self.assertEqual(p_ok.returncode, 0, p_ok.stdout + p_ok.stderr)
             self.assertEqual((destino / "engines" / "versao.txt").read_text(encoding="utf-8"), "nova-instalacao")
             self.assertEqual((destino / "ciclo_memoria.db").read_bytes(), b"DB_PREVIA_INTACTA")
+            self.assertFalse((destino / "_backup_install").exists())
+            self.assertFalse((destino / "journal_transacao.json").exists())
 
     def test_empacotar_v322_falha_se_faltar_obrigatorio_e_ev_322_tem_hashes(self):
         import hashlib
         import empacotar_v322
 
+        self.assertIn("empacotar_v322.py", empacotar_v322.ARQUIVOS_RAIZ_OBRIGATORIOS)
         with tempfile.TemporaryDirectory() as tmp:
             faltas = empacotar_v322.validar_entradas_obrigatorias(Path(tmp))
             self.assertGreater(len(faltas), 0)

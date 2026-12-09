@@ -69,8 +69,13 @@ class Memoria:
                 "ON post_mortems(ficha_id, data_avaliacao)"
             )
             self.con.commit()
-        except sqlite3.IntegrityError:
-            pass
+        except sqlite3.IntegrityError as exc:
+            self.con.close()
+            raise FichaInvalida(
+                "Falha ao migrar índice único idx_post_mortems_ficha_data: existem registros duplicados "
+                "(ficha_id, data_avaliacao) em post_mortems neste banco legado. "
+                "Faça backup do arquivo .db e deduplice antes de prosseguir."
+            ) from exc
         self._agora = agora
 
     def fechar(self) -> None:

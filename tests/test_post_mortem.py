@@ -116,9 +116,60 @@ class PostMortemTests(unittest.TestCase):
             self.assertTrue(info["somente_leitura"])
             self.assertEqual(info["integrity_check"], ["ok"])
             self.assertIn("idx_post_mortems_ficha_data", info["indices"])
+            self.assertEqual(info["itens_ausentes"], [])
             self.assertEqual(info["contagens"]["fichas"], 1)
             self.assertEqual(info["contagens"]["post_mortems"], 1)
             self.assertEqual(info["fichas_adulteradas"], [])
+
+    def test_verificar_banco_falha_sem_trigger_e_memoria_falha_em_duplicatas_legadas(self):
+        from engines.common import FichaInvalida
+        from tools import verificar_banco as vb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Remover gatilho de imutabilidade faz verificar_banco retornar ok=False e código 1
+            db1 = os.path.join(tmp, "sem_trigger.db")
+            with Memoria(db1) as mem:
+                mem.gravar_ficha(self._ficha("2026-06-01", preco=10.0, data_verif="2027-03-31"))
+            with contextlib.closing(sqlite3.connect(db1)) as con:
+                con.execute("DROP TRIGGER fichas_no_delete")
+                con.commit()
+
+            res1 = vb.verificar_banco(db1)
+            self.assertFalse(res1["ok"])
+            self.assertIn("trigger:fichas_no_delete", res1["itens_ausentes"])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                cod = vb.main(["--db", db1])
+            self.assertEqual(cod, 1)
+
+            # 2. Banco legado com duplicatas (ficha_id, data_avaliacao) faz Memoria() falhar explicitamente
+            db_leg = os.path.join(tmp, "legado_duplicado.db")
+            with contextlib.closing(sqlite3.connect(db_leg)) as con:
+                con.execute(
+                    "CREATE TABLE post_mortems("
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT, ficha_id INTEGER NOT NULL, ticker TEXT NOT NULL, "
+                    "versao_ficha INTEGER NOT NULL, data_ficha TEXT NOT NULL, data_avaliacao TEXT NOT NULL, "
+                    "desfecho TEXT NOT NULL, preco_inicial REAL NOT NULL, preco_final REAL NOT NULL, "
+                    "variacao_pct REAL NOT NULL, drawdown_pos_pct REAL NOT NULL, resumo_json TEXT NOT NULL, "
+                    "registrado_em TEXT NOT NULL)"
+                )
+                row = (1, "TEST3", 1, "2026-06-01", "2026-08-01", "EM_ANDAMENTO", 10.0, 11.0, 10.0, 0.0, "{}", "2026-08-01T00:00:00Z")
+                con.execute(
+                    "INSERT INTO post_mortems(ficha_id,ticker,versao_ficha,data_ficha,data_avaliacao,desfecho,"
+                    "preco_inicial,preco_final,variacao_pct,drawdown_pos_pct,resumo_json,registrado_em) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", row
+                )
+                con.execute(
+                    "INSERT INTO post_mortems(ficha_id,ticker,versao_ficha,data_ficha,data_avaliacao,desfecho,"
+                    "preco_inicial,preco_final,variacao_pct,drawdown_pos_pct,resumo_json,registrado_em) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", row
+                )
+                con.commit()
+
+            with self.assertRaises(FichaInvalida) as ctx:
+                Memoria(db_leg)
+            self.assertIn("duplicados", str(ctx.exception).lower())
+            self.assertIn("backup", str(ctx.exception).lower())
 
     def test_post_mortem_desfechos_invalidada_inconclusiva_e_confirmada(self):
         with Memoria(":memory:") as mem:
