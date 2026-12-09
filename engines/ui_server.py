@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import secrets
 import threading
 import time
 import urllib.parse
@@ -25,6 +26,7 @@ from .connectors import b3_cotacoes
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIGENS_PERMITIDAS = ("http://127.0.0.1:8765", "http://localhost:8765")
+_CSRF_TOKEN_PADRAO = secrets.token_urlsafe(32)
 ESTADOS_PRE_CHECAGEM = {"VERIFICADO NO MOTOR", "FALHOU", "PENDENTE DE AGENTE", "NÃO SE APLICA"}
 TITULO_PRE_CHECAGEM = (
     "Pré-checagem Automatizada dos Motores "
@@ -148,28 +150,16 @@ def calcular_ranking_semanal(
 
 
 def detectar_especialista(ticker: str, escolha: str = "auto") -> dict[str, str]:
-    tk = (ticker or "").strip().upper().removesuffix(".SA")
-    chave = escolha if escolha in ESPECIALISTAS_MAP and escolha != "auto" else ""
-    if not chave:
-        if tk.endswith("11") and tk not in {"SANB11", "BPAC11", "TAEE11", "KLBN11", "BOVA11", "IVVB11", "SMAL11"}:
-            chave = "fiis"
-        elif tk in {"BOVA11", "IVVB11", "SMAL11"} or tk.endswith(("34", "35", "39")):
-            chave = "etfs-bdrs"
-        elif tk in _BANCOS:
-            chave = "bancos-seguradoras"
-        elif tk in _VAREJO:
-            chave = "varejo-consumo"
-        elif tk in _COMMODITIES:
-            chave = "commodities-estatais"
-        else:
-            chave = "varejo-consumo"
-    titulo, arquivo = ESPECIALISTAS_MAP[chave]
-    guia_path = ROOT / "skills/ciclo-core/references/especialistas" / arquivo if arquivo else None
-    resumo = ""
+    info = cli.carregar_especialista(ticker, escolha)
+    chave = info["slug"]
+    arquivo_rel = info.get("arquivo") or ""
+    arquivo = Path(arquivo_rel).name if arquivo_rel else ""
+    guia_path = ROOT / arquivo_rel if arquivo_rel else None
+    resumo = info.get("aviso", "")
     if guia_path and guia_path.is_file():
         linhas = [l.strip() for l in guia_path.read_text(encoding="utf-8").splitlines() if l.strip()]
         resumo = " ".join(linhas[1:4])[:280]
-    return {"chave": chave, "titulo": titulo, "arquivo": arquivo, "resumo": resumo}
+    return {"chave": chave, "slug": chave, "titulo": info["titulo"], "arquivo": arquivo, "resumo": resumo}
 
 
 def pre_checagem_motores(bundle: dict[str, Any]) -> dict[str, Any]:
@@ -247,7 +237,14 @@ def pre_checagem_motores(bundle: dict[str, Any]) -> dict[str, Any]:
 
     # 4.5. Regra F21 do especialista setorial (quando aplicável)
     esp = bundle.get("especialista_aplicado")
-    if isinstance(esp, dict) and isinstance(esp.get("validacao_f21"), dict):
+    if isinstance(esp, dict) and esp.get("slug") == "especialista-nao-identificado":
+        itens.append({
+            "codigo": "M5",
+            "item": "Conformidade setorial F21 (Especialista não identificado)",
+            "status": "NÃO SE APLICA",
+            "nota": "Ativo não mapeado automaticamente (modo neutro). Selecione um especialista setorial para aplicar a regra F21.",
+        })
+    elif isinstance(esp, dict) and isinstance(esp.get("validacao_f21"), dict):
         v21 = esp["validacao_f21"]
         itens.append({
             "codigo": "M5",
@@ -276,21 +273,32 @@ def pre_checagem_motores(bundle: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _validar_csrf(headers: dict[str, str] | None, origens_permitidas: tuple[str, ...] = ORIGENS_PERMITIDAS) -> str | None:
-    """Valida Origin/Referer local e cabeçalho X-CICLO-Origem em rotas POST. Retorna erro ou None."""
+def _validar_csrf(
+    headers: dict[str, str] | None,
+    *,
+    token_esperado: str = _CSRF_TOKEN_PADRAO,
+    origens_permitidas: tuple[str, ...] = ORIGENS_PERMITIDAS,
+) -> str | None:
+    """Valida Origin/Referer local e token criptográfico X-CICLO-Token em rotas POST. Retorna erro ou None."""
     norm = {str(k).lower(): str(v).strip() for k, v in (headers or {}).items()}
-    if norm.get("x-ciclo-origem") != "painel-local":
-        return "cabeçalho obrigatório 'X-CICLO-Origem: painel-local' ausente ou inválido"
+    token_enviado = norm.get("x-ciclo-token") or ""
+    if not token_enviado or not secrets.compare_digest(token_enviado, token_esperado):
+        return "cabeçalho obrigatório 'X-CICLO-Token' ausente ou inválido"
     origem = norm.get("origin") or ""
     referer = norm.get("referer") or ""
     if not origem and not referer:
         return "cabeçalho Origin ou Referer local obrigatório em mutações POST"
+    if origem.lower() == "null":
+        return "Origin 'null' rejeitado em mutações POST"
     permitidas = tuple(o.rstrip("/") for o in origens_permitidas)
     if origem:
         if origem.rstrip("/") not in permitidas:
             return f"Origin não permitido: {origem}"
-    elif not any(referer.startswith(p + "/") or referer.rstrip("/") == p for p in permitidas):
-        return f"Referer não permitido: {referer}"
+    else:
+        parsed_ref = urllib.parse.urlparse(referer)
+        ref_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}".rstrip("/") if parsed_ref.scheme and parsed_ref.netloc else ""
+        if ref_origin not in permitidas:
+            return f"Referer não permitido: {referer}"
     return None
 
 
@@ -364,7 +372,7 @@ PAGINA_HTML = """<!DOCTYPE html>
 <div class="topbar">
   <div>
     <h1>CICLO Sirius __VERSAO_PRODUTO__ — Painel Local</h1>
-    <small>Apoio à decisão · Fontes oficiais (BCB, CVM, IBGE) · Cotações de ativos listados na B3 (via Yahoo Finance — fonte secundária de mercado) · Motores v__VERSAO_MOTORES__</small>
+    <small>Apoio à decisão · Cotações via Yahoo Finance — fonte secundária; dados oficiais BCB/CVM/IBGE · Motores v__VERSAO_MOTORES__</small>
   </div>
   <div class="row">
     <button id="btn-modo" class="btn btn-sec" type="button">Modo Simples / Modo Técnico</button>
@@ -435,11 +443,13 @@ PAGINA_HTML = """<!DOCTYPE html>
   </section>
 
   <div class="aviso">
+    <p style="margin:0 0 6px;"><strong>Proveniência dos dados:</strong> Cotações via Yahoo Finance — fonte secundária; dados oficiais BCB/CVM/IBGE.</p>
     <strong>Aviso obrigatório:</strong> Esta análise é informativa e educacional, baseada em dados públicos até a data indicada. Não é recomendação de compra ou venda, nem promessa de rentabilidade.
   </div>
 </div>
 
 <script>
+const CSRF_TOKEN = "__CSRF_TOKEN__";
 let ultimoHtml = "";
 let ultimoResumo = "";
 let ultimaAnalise = null;
@@ -768,7 +778,7 @@ document.getElementById("btn-salvar-hist").addEventListener("click", async () =>
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CICLO-Origem": "painel-local"
+        "X-CICLO-Token": CSRF_TOKEN
       },
       body: serializarPayloadPlano(ultimaAnalise)
     });
@@ -824,7 +834,7 @@ async function rodarPostMortem(id) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-CICLO-Origem": "painel-local"
+        "X-CICLO-Token": CSRF_TOKEN
       },
       body: '{"id":' + Number(id) + '}'
     });
@@ -857,6 +867,7 @@ def despachar_requisicao(
     db_path: str = "ciclo_memoria.db",
     hooks: dict[str, Any] | None = None,
     origens_permitidas: tuple[str, ...] = ORIGENS_PERMITIDAS,
+    csrf_token: str = _CSRF_TOKEN_PADRAO,
 ) -> tuple[int, str, bytes]:
     """Roteador puro (usado pelo servidor HTTP e testável offline sem abrir soquete)."""
     hk = hooks or {}
@@ -873,6 +884,7 @@ def despachar_requisicao(
                     PAGINA_HTML
                     .replace("__VERSAO_PRODUTO__", obter_versao_produto())
                     .replace("__VERSAO_MOTORES__", VERSAO_MOTORES)
+                    .replace("__CSRF_TOKEN__", csrf_token)
                 )
                 return 200, "text/html; charset=utf-8", html_final.encode("utf-8")
             if parsed.path == "/api/status":
@@ -941,7 +953,7 @@ def despachar_requisicao(
             return _json({"erro": "rota não encontrada"}, int(HTTPStatus.NOT_FOUND))
 
         if metodo == "POST":
-            erro_csrf = _validar_csrf(headers, origens_permitidas=origens_permitidas)
+            erro_csrf = _validar_csrf(headers, token_esperado=csrf_token, origens_permitidas=origens_permitidas)
             if erro_csrf:
                 return _json({"erro": f"requisição bloqueada: {erro_csrf}", "tipo": "CsrfBloqueado"}, int(HTTPStatus.FORBIDDEN))
             dados = json.loads(corpo.decode("utf-8")) if corpo else {}
@@ -985,8 +997,11 @@ def criar_servidor(
     *,
     db_path: str = "ciclo_memoria.db",
     hooks: dict[str, Any] | None = None,
+    csrf_token: str | None = None,
 ) -> ThreadingHTTPServer:
-    """Cria o servidor HTTP local do Painel CICLO Sirius 3.2."""
+    """Cria o servidor HTTP local do Painel CICLO Sirius com token CSRF aleatório por sessão."""
+    token_sessao = csrf_token or secrets.token_urlsafe(32)
+    origens = (f"http://127.0.0.1:{port}", f"http://localhost:{port}")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -1001,21 +1016,30 @@ def criar_servidor(
 
         def do_GET(self) -> None:  # noqa: N802
             hdrs = {k: v for k, v in self.headers.items()}
-            st, ct, corpo = despachar_requisicao("GET", self.path, headers=hdrs, db_path=db_path, hooks=hooks)
+            st, ct, corpo = despachar_requisicao(
+                "GET", self.path, headers=hdrs, db_path=db_path, hooks=hooks,
+                origens_permitidas=origens, csrf_token=token_sessao,
+            )
             self._responder(st, ct, corpo)
 
         def do_POST(self) -> None:  # noqa: N802
             tam = int(self.headers.get("Content-Length") or "0")
             raw = self.rfile.read(tam) if tam > 0 else b""
             hdrs = {k: v for k, v in self.headers.items()}
-            st, ct, corpo = despachar_requisicao("POST", self.path, raw, headers=hdrs, db_path=db_path, hooks=hooks)
+            st, ct, corpo = despachar_requisicao(
+                "POST", self.path, raw, headers=hdrs, db_path=db_path, hooks=hooks,
+                origens_permitidas=origens, csrf_token=token_sessao,
+            )
             self._responder(st, ct, corpo)
 
-    return ThreadingHTTPServer((host, port), Handler)
+    srv = ThreadingHTTPServer((host, port), Handler)
+    srv.csrf_token = token_sessao  # type: ignore[attr-defined]
+    return srv
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Painel Web Local do CICLO Sirius 3.2")
+    versao_prod = obter_versao_produto()
+    ap = argparse.ArgumentParser(description=f"Painel Web Local do CICLO Sirius {versao_prod}")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--db", default="ciclo_memoria.db")
@@ -1024,7 +1048,7 @@ def main(argv: list[str] | None = None) -> int:
 
     srv = criar_servidor(p.host, p.port, db_path=p.db)
     url = f"http://{p.host}:{srv.server_address[1]}"
-    print(f"Painel CICLO Sirius 3.2 ativo em {url} (Ctrl+C para encerrar)")
+    print(f"Painel CICLO Sirius {versao_prod} ativo em {url} (Ctrl+C para encerrar)")
     if not p.sem_navegador:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verificador de rastreabilidade e contratos do CICLO 3.0 (REQ-TST-003).
+"""Verificador de rastreabilidade e contratos do CICLO Sirius 3.2.2 (REQ-TST-003).
 
 Confere, sem rede e sem dependências além de `jsonschema`:
   CHK-01  requisitos: IDs únicos, método/fase válidos, implementação existente

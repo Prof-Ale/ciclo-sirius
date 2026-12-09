@@ -10,7 +10,8 @@ from engines.memory_engine import Memoria
 from tests.helpers import carregar
 
 FICHA = carregar("schemas/examples/ficha_v3.valido.json")
-HEADERS_OK = {"Origin": "http://127.0.0.1:8765", "X-CICLO-Origem": "painel-local"}
+TOKEN_TESTE = "tok_sessao_teste_322_abcdef0123456789"
+HEADERS_OK = {"Origin": "http://127.0.0.1:8765", "X-CICLO-Token": TOKEN_TESTE}
 
 
 class UiServerTests(unittest.TestCase):
@@ -58,7 +59,9 @@ class UiServerTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _call(self, metodo, path, corpo=b"", headers=None):
-        st, _ct, raw = ui_server.despachar_requisicao(metodo, path, corpo, headers=headers, db_path=self.db, hooks=self.hooks)
+        st, _ct, raw = ui_server.despachar_requisicao(
+            metodo, path, corpo, headers=headers, db_path=self.db, hooks=self.hooks, csrf_token=TOKEN_TESTE
+        )
         return st, raw.decode("utf-8")
 
     def test_get_post_mortem_somente_leitura_e_csrf_em_post(self):
@@ -71,13 +74,17 @@ class UiServerTests(unittest.TestCase):
         with Memoria(self.db) as mem:
             self.assertEqual(len(mem.listar_post_mortems()), 0)
 
-        # 2. POST sem cabeçalhos válidos ou com Origin externa retorna HTTP 403 e não grava
+        # 2. Matriz CSRF em POST /api/post-mortem: ausente, Origin null, porta errada, token inválido/legado -> 403
         payload = json.dumps({"id": 1}).encode("utf-8")
         for hdrs in (
             None,
-            {"Origin": "http://127.0.0.1:8765"},  # falta X-CICLO-Origem
-            {"X-CICLO-Origem": "painel-local"},  # falta Origin/Referer
-            {"Origin": "https://site-externo.exemplo", "X-CICLO-Origem": "painel-local"},  # cross-site
+            {"Origin": "http://127.0.0.1:8765"},  # falta X-CICLO-Token
+            {"X-CICLO-Token": TOKEN_TESTE},  # falta Origin/Referer
+            {"Origin": "null", "X-CICLO-Token": TOKEN_TESTE},  # Origin null
+            {"Origin": "http://127.0.0.1:9999", "X-CICLO-Token": TOKEN_TESTE},  # porta errada
+            {"Origin": "http://127.0.0.1:8765", "X-CICLO-Token": "token-errado"},  # token inválido
+            {"Origin": "http://127.0.0.1:8765", "X-CICLO-Origem": "painel-local"},  # cabeçalho fixo legado rejeitado
+            {"Origin": "https://site-externo.exemplo", "X-CICLO-Token": TOKEN_TESTE},  # cross-site
         ):
             st_403, body_403 = self._call("POST", "/api/post-mortem", payload, headers=hdrs)
             self.assertEqual(st_403, 403, f"Esperado 403 para {hdrs}, obteve {st_403}: {body_403}")
@@ -177,13 +184,16 @@ class UiServerTests(unittest.TestCase):
         m5 = next(i for i in pre_banco["itens"] if i["codigo"] == "M5")
         self.assertEqual(m5["status"], "FALHOU")
 
-        # Glossário interativo, formatador humano (zero JSON.stringify na UI) e CSS/layout empilhado blindado
+        # Glossário interativo, formatador humano (zero JSON.stringify na UI), token CSRF e proveniência
         st, html = self._call("GET", "/")
         self.assertEqual(st, 200)
         self.assertIn("Modo Simples / Modo Técnico", html)
         self.assertIn("Dicionário Rápido de Termos", html)
         self.assertIn("busca-dic", html)
-        self.assertIn("fonte secundária de mercado", html)
+        self.assertIn("Cotações via Yahoo Finance — fonte secundária; dados oficiais BCB/CVM/IBGE", html)
+        self.assertIn(f'const CSRF_TOKEN = "{TOKEN_TESTE}";', html)
+        self.assertIn("X-CICLO-Token", html)
+        self.assertNotIn("painel-local", html)
         self.assertNotIn("JSON.stringify", html)
         self.assertIn("formatarValorIndicador", html)
         self.assertIn("minmax(min(100%, 280px), 1fr)", html)
@@ -197,10 +207,11 @@ class UiServerTests(unittest.TestCase):
         self.assertIn("Alavancagem e Caixa (CVM)", html)
         self.assertIn("ROE (CVM)", html)
 
-        # HTML exportado por /api/analisar não contém chaves JSON brutas
+        # HTML exportado por /api/analisar não contém chaves JSON brutas e inclui proveniência
         st_an, body_an = self._call("GET", "/api/analisar?ticker=MGLU3&especialista=auto&incluir_cvm=1")
         self.assertEqual(st_an, 200)
         html_an = json.loads(body_an)["html"]
+        self.assertIn("Cotações via Yahoo Finance — fonte secundária; dados oficiais BCB/CVM/IBGE", html_an)
         for proibido in ('"drawdown_pct":', '"divida_bruta":', '"alfa_diario":'):
             self.assertNotIn(proibido, html_an)
 
@@ -223,12 +234,15 @@ class UiServerTests(unittest.TestCase):
             "invalidacao": "Margem operacional abaixo de 15% por dois trimestres.",
         }).encode("utf-8")
 
-        # 1. CSRF bloqueia requisições sem cabeçalhos locais válidos
+        # 1. Matriz CSRF bloqueia requisições sem Origin/token válidos em POST /api/historico
         for hdrs in (
             None,
             {"Origin": "http://127.0.0.1:8765"},
-            {"X-CICLO-Origem": "painel-local"},
-            {"Origin": "https://malicioso.exemplo", "X-CICLO-Origem": "painel-local"},
+            {"X-CICLO-Token": TOKEN_TESTE},
+            {"Origin": "null", "X-CICLO-Token": TOKEN_TESTE},
+            {"Origin": "http://127.0.0.1:9999", "X-CICLO-Token": TOKEN_TESTE},
+            {"Origin": "http://127.0.0.1:8765", "X-CICLO-Token": "invalido"},
+            {"Origin": "https://malicioso.exemplo", "X-CICLO-Token": TOKEN_TESTE},
         ):
             st_403, body_403 = self._call("POST", "/api/historico", payload, headers=hdrs)
             self.assertEqual(st_403, 403, body_403)
@@ -323,6 +337,33 @@ class UiServerTests(unittest.TestCase):
 
         ui_server._RANKING_CACHE["ts"] = 0.0
         ui_server._RANKING_CACHE["payload"] = None
+
+    def test_classificacao_especialistas_sem_vies_varejo_nem_falso_fii(self):
+        from engines import cli
+
+        # Units conhecidas NÃO podem ser classificadas como FIIs
+        for unit_banco in ("SANB11", "BPAC11"):
+            self.assertEqual(ui_server.detectar_especialista(unit_banco)["chave"], "bancos-seguradoras")
+            self.assertEqual(cli.carregar_especialista(unit_banco)["slug"], "bancos-seguradoras")
+        for unit_nao_fii in ("TAEE11", "KLBN11", "ALUP11", "ENGI11", "SAPR11"):
+            self.assertNotEqual(ui_server.detectar_especialista(unit_nao_fii)["chave"], "fiis")
+            self.assertEqual(cli.carregar_especialista(unit_nao_fii)["slug"], "especialista-nao-identificado")
+
+        # ETFs com final 11 são etfs-bdrs (nunca FIIs)
+        for etf in ("BOVA11", "IVBB11", "SMAL11", "HASH11", "XFIX11"):
+            self.assertEqual(ui_server.detectar_especialista(etf)["chave"], "etfs-bdrs")
+            self.assertEqual(cli.carregar_especialista(etf)["slug"], "etfs-bdrs")
+
+        # FII real continua detectado como fiis
+        self.assertEqual(ui_server.detectar_especialista("HGLG11")["chave"], "fiis")
+
+        # Ticker desconhecido/não mapeado NÃO cai em varejo-consumo
+        for desc in ("WEGE3", "TOTVS3", "XYZ3"):
+            esp_ui = ui_server.detectar_especialista(desc)
+            esp_cli = cli.carregar_especialista(desc)
+            self.assertEqual(esp_ui["chave"], "especialista-nao-identificado")
+            self.assertEqual(esp_cli["slug"], "especialista-nao-identificado")
+            self.assertEqual(esp_cli["classe_auditoria"], "neutro")
 
 
 if __name__ == "__main__":

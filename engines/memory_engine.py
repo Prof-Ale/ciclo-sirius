@@ -14,7 +14,7 @@ from .common import FichaInvalida, envelope, json_seguro, obter_versao_produto, 
 MOTOR = "memory_engine"
 PROIBIDAS = {"senha", "password", "token", "api_key", "apikey", "secret", "chave_api", "cpf"}
 RESULTADOS = {"confirmada", "refutada", "parcial", "inconclusiva"}
-DESFECHOS_PM = {"CONFIRMADA", "INVALIDADA", "EM_ANDAMENTO", "INCONCLUSIVA"}
+DESFECHOS_PM = {"CONFIRMADA", "INVALIDADA", "EM_ANDAMENTO", "INCONCLUSIVA", "INSUFICIENTE"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fichas(
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS post_mortems(
   versao_ficha INTEGER NOT NULL, data_ficha TEXT NOT NULL, data_avaliacao TEXT NOT NULL,
   desfecho TEXT NOT NULL, preco_inicial REAL NOT NULL, preco_final REAL NOT NULL,
   variacao_pct REAL NOT NULL, drawdown_pos_pct REAL NOT NULL, resumo_json TEXT NOT NULL,
-  registrado_em TEXT NOT NULL);
+  registrado_em TEXT NOT NULL, UNIQUE(ficha_id, data_avaliacao));
 """
 for _t in ("fichas", "resultados_previsao", "propostas", "decisoes", "post_mortems"):
     SCHEMA += (f"CREATE TRIGGER IF NOT EXISTS {_t}_no_update BEFORE UPDATE ON {_t} "
@@ -63,6 +63,14 @@ class Memoria:
     def __init__(self, caminho: str = ":memory:", agora=_agora):
         self.con = sqlite3.connect(caminho)
         self.con.executescript(SCHEMA)
+        try:
+            self.con.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_post_mortems_ficha_data "
+                "ON post_mortems(ficha_id, data_avaliacao)"
+            )
+            self.con.commit()
+        except sqlite3.IntegrityError:
+            pass
         self._agora = agora
 
     def fechar(self) -> None:
@@ -266,7 +274,38 @@ class Memoria:
         tk = reg["ticker"]
         data_ficha = parse_data(reg["data_analise"]).isoformat()
         pr = ficha.get("preco_referencia") or {}
-        preco_ref = float(pr["valor"]) if isinstance(pr.get("valor"), (int, float)) and pr["valor"] > 0 else None
+        val_pr = pr.get("valor")
+        preco_ref = float(val_pr) if isinstance(val_pr, (int, float)) and not isinstance(val_pr, bool) and val_pr > 0 else None
+
+        if preco_ref is None:
+            return {
+                "ficha_id": reg["id"],
+                "ticker": tk,
+                "versao_ficha": reg["versao"],
+                "estado": "INSUFICIENTE",
+                "desfecho": "INSUFICIENTE",
+                "motivo": (
+                    "Ficha original sem preço de referência registrado; "
+                    "avaliação de retorno bloqueada para evitar viés retrospectivo"
+                ),
+                "previsto": {
+                    "data_analise": data_ficha,
+                    "estado_original": reg["estado"],
+                    "confianca_original": reg["confianca"],
+                    "preco_referencia": None,
+                    "tese": (ficha.get("tese") or {}).get("texto", ""),
+                    "horizonte": (ficha.get("tese") or {}).get("horizonte", ""),
+                    "invalidacao": ficha.get("invalidacao", ""),
+                    "previsoes": ficha.get("previsoes") or [],
+                },
+                "realizado": None,
+                "aviso_metodologico": (
+                    "Avaliação bloqueada: ficha original sem preço de referência válido (> 0). "
+                    "Não é permitido inferir preço inicial a partir de cotações posteriores."
+                ),
+                "post_mortem_id": None,
+                "reutilizado": False,
+            }
 
         if serie_cotacoes is None:
             b3_res = b3_cotacoes.serie_historica(tk, pregoes, fetch=fetch_b3)
@@ -288,11 +327,6 @@ class Memoria:
             if d_iso > data_ficha:
                 pos.append((d_iso, v))
         pos.sort(key=lambda x: x[0])
-
-        if preco_ref is None:
-            if not pos:
-                raise FichaInvalida("sem preço de referência na ficha e sem cotações posteriores")
-            preco_ref = pos[0][1]
 
         if not pos:
             data_aval = data_ficha
@@ -382,17 +416,29 @@ class Memoria:
         }
 
         corpo_pm = json.dumps(json_seguro(comparativo), ensure_ascii=False, sort_keys=True)
-        with self.con:
-            cur = self.con.execute(
-                "INSERT INTO post_mortems(ficha_id,ticker,versao_ficha,data_ficha,data_avaliacao,desfecho,"
-                "preco_inicial,preco_final,variacao_pct,drawdown_pos_pct,resumo_json,registrado_em) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (reg["id"], tk, reg["versao"], data_ficha, data_aval, desfecho,
-                 preco_ref, preco_final, variacao_pct, dd_pct, corpo_pm, self._agora()),
-            )
-        comparativo["post_mortem_id"] = cur.lastrowid
-        comparativo["reutilizado"] = False
-        return comparativo
+        try:
+            with self.con:
+                cur = self.con.execute(
+                    "INSERT INTO post_mortems(ficha_id,ticker,versao_ficha,data_ficha,data_avaliacao,desfecho,"
+                    "preco_inicial,preco_final,variacao_pct,drawdown_pos_pct,resumo_json,registrado_em) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (reg["id"], tk, reg["versao"], data_ficha, data_aval, desfecho,
+                     preco_ref, preco_final, variacao_pct, dd_pct, corpo_pm, self._agora()),
+                )
+            comparativo["post_mortem_id"] = cur.lastrowid
+            comparativo["reutilizado"] = False
+            return comparativo
+        except sqlite3.IntegrityError:
+            existente = self.con.execute(
+                "SELECT id, resumo_json FROM post_mortems WHERE ficha_id=? AND data_avaliacao=? ORDER BY id DESC LIMIT 1",
+                (reg["id"], data_aval),
+            ).fetchone()
+            if existente:
+                res_exist = json.loads(existente[1])
+                res_exist["post_mortem_id"] = existente[0]
+                res_exist["reutilizado"] = True
+                return res_exist
+            raise
 
     def ultima(self, ticker: str) -> dict | None:
         r = self.con.execute(f"SELECT {self._COLS} FROM fichas WHERE ticker=? ORDER BY versao DESC LIMIT 1",

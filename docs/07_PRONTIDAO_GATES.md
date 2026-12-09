@@ -1,4 +1,4 @@
-# CICLO 3.0 — Níveis de prontidão e critérios de passagem
+# CICLO Sirius 3.2.2 — Níveis de prontidão e critérios de passagem
 
 Escala própria (CRL, *CICLO Readiness Level*), inspirada na ideia de níveis de maturidade tecnológica: cada nível exige **evidência objetiva**, não opinião. Não equivale a nenhum padrão externo.
 
@@ -18,9 +18,9 @@ Os números (20 casos EV, 20 históricos, 30 análises, 60 dias) são **metas in
 
 | Item | Situação |
 |---|---|
-| Nível | **CRL-3** (comportamento demonstrado e registrado na v3.2.1), condicionado à manutenção de `python3 tools/check_specs.py` retornando OK |
-| Evidência | 191 testes automáticos (`unittest` sem `ResourceWarning`); 10 cenários de falha; valores de referência independentes; teste de mutação histórico da entrega 2 da v3.0 (14 de 14 defeitos detectados); validação ao vivo de conectores em `evals/conectores_ao_vivo_3.2.1.json` (5/5 OK em `2026-12-08`); avaliação dos 20 casos comportamentais em `evals/resultados_ev_3.2.1.json` (20/20 `APROVADO`) |
-| Próximo | CRL-4: acumular >= 20 casos históricos reais (HT-02) com data de corte e calibração de previsões |
+| Nível | **CRL-2 verificado / CRL-3 com evidência interna registrada em `evals/resultados_ev_3.2.2.json` (aguardando verificação independente externa)**, condicionado à manutenção de `python3 tools/check_specs.py` retornando OK |
+| Evidência | Suíte automática verificada dinamicamente por `tools/check_specs.py` (`unittest` com `-W error::ResourceWarning` e 0 falhas/ignorados); 10 cenários de falha; valores de referência independentes; teste de mutação histórico da entrega 2 (14 de 14 defeitos detectados); validação ao vivo de conectores em `evals/conectores_ao_vivo_3.2.1.json` (5/5 OK em `2026-12-08`); avaliação interna auditável dos 20 casos comportamentais (`EV-01` a `EV-20`, com `prompt_integral`, `resposta_integral` e hashes SHA-256) em `evals/resultados_ev_3.2.2.json` (20/20 `APROVADO`, aguardando verificação independente externa) |
+| Próximo | Verificação independente externa de `EV-01` a `EV-20` para fechamento formal do CRL-3; em seguida CRL-4 (>= 20 casos históricos reais HT-02 com data de corte e calibração) |
 | Em aberto | Caso histórico HT-02 ainda é sintético; execução contínua do piloto supervisionado para CRL-4/CRL-5 |
 
 ## Regras de passagem
@@ -36,6 +36,6 @@ Cada passagem de nível registra: data, versão do pacote, resultado do verifica
 
 ```
 Data: __/__/____  Versão: 3.x.y  CRL: _ → _
-Verificador: OK | FALHA     Casos EV: __/18     Casos SEG: __/__
+Verificador: OK | FALHA     Casos EV (EV-01 a EV-20): __/20     Casos SEG: __/__
 Incidentes: ______   Aprovado por: ______
 ```

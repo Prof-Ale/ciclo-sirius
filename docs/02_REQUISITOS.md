@@ -1,4 +1,4 @@
-# CICLO 3.0 — Requisitos
+# CICLO Sirius 3.2.2 — Requisitos
 
 Cada requisito tem ID único, é normativo (**SHALL**) e é rastreável: aponta o arquivo que o implementa e uma âncora (trecho literal que o verificador `tools/check_specs.py` procura nesse arquivo). Requisito sem implementação real e sem âncora só é aceito na fase S2 e enquanto estiver `planejado:`.
 

@@ -481,7 +481,10 @@ def renderizar_html(dados_relatorio: dict[str, Any]) -> str:
     <ul class="dic-list">{dic_html}</ul>
   </section>
 
-  <footer class="aviso"><strong>Aviso obrigatório:</strong> {_esc(AVISO)}</footer>
+  <footer class="aviso">
+    <p style="margin:0 0 6px;"><strong>Proveniência dos dados:</strong> Cotações via Yahoo Finance — fonte secundária; dados oficiais BCB/CVM/IBGE.</p>
+    <strong>Aviso obrigatório:</strong> {_esc(AVISO)}
+  </footer>
 </div>
 <script>
 (function() {{

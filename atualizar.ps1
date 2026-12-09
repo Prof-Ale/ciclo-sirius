@@ -1,4 +1,4 @@
-﻿# Atualizador Transacional CICLO Sirius 3.2.1 — staging, smoke test e rollback automatico.
+﻿# Atualizador Transacional CICLO Sirius 3.2.2 — allowlist HTTPS, manifesto SHA-256, journal, staging, validacao pos-promocao e rollback item a item.
 # Preserva sempre bancos locais (*.db), pasta memoria/, fichas/ e config_atualizacao.json.
 param(
     [string]$OrigemZip = "",
@@ -13,8 +13,13 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 
 $Raiz = if ($PastaDestino) { $PastaDestino } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $ConfigPath = Join-Path $Raiz 'config_atualizacao.json'
-$PastasAlvo = @('skills', 'engines', 'schemas', 'tools', 'evals', 'docs')
-$ArquivosRaizAtualizaveis = @('versao.json', 'COMECE_AQUI.md', 'README.md', 'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1', 'ABRIR_PAINEL.bat', 'GUIA_DE_INSTALACAO_E_USO.md')
+$PastasAlvo = @('skills', 'engines', 'schemas', 'tests', 'tools', 'evals', 'docs')
+$ArquivosRaizAtualizaveis = @(
+    'versao.json', 'manifesto_release.json', 'COMECE_AQUI.md', 'README.md',
+    'LEIA-ME-INSTALACAO.txt', 'INSTALAR.bat', 'instalar.ps1',
+    'ABRIR_PAINEL.bat', 'GUIA_DE_INSTALACAO_E_USO.md'
+)
+$AllowlistPrefix = 'https://github.com/Prof-Ale/ciclo-sirius/'
 
 function Say($texto, $cor = 'White') { Write-Host $texto -ForegroundColor $cor }
 
@@ -28,54 +33,84 @@ function Achar-PythonReal {
     )
     foreach ($pat in $padroes) {
         $found = Get-Item -Path $pat -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
-        if ($found -and ($found.FullName -notmatch '\\Microsoft\\WindowsApps\\')) { return $found.FullName }
+        if ($found -and $found.FullName -notlike '*\WindowsApps\*') { return $found.FullName }
     }
-    foreach ($nome in @('python', 'python3')) {
-        foreach ($cmd in (Get-Command $nome -All -ErrorAction SilentlyContinue)) {
-            if ($cmd.Source -and ($cmd.Source -notmatch '\\Microsoft\\WindowsApps\\')) { return $cmd.Source }
-        }
-    }
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -notlike '*\WindowsApps\*') { return $cmd.Source }
     return $null
 }
 
-Say "=== Atualizador Transacional CICLO Sirius 3.2.1 ===" Cyan
-Say "Pasta local: $Raiz"
-Say ""
-
-if (-not (Test-Path $ConfigPath) -and -not $OrigemZip) {
-    Say "PROBLEMA: arquivo config_atualizacao.json nao encontrado em $Raiz." Red
-    exit 1
+function Validar-ManifestoSha256($pastaOrigem) {
+    $manPath = Join-Path $pastaOrigem 'manifesto_release.json'
+    if (-not (Test-Path $manPath)) {
+        throw "Pacote invalido: manifesto_release.json ausente no ZIP."
+    }
+    $man = Get-Content -Path $manPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $man.versao -or -not $man.arquivos) {
+        throw "Pacote invalido: manifesto_release.json sem campos 'versao' ou 'arquivos'."
+    }
+    $props = $man.arquivos.PSObject.Properties
+    $total = 0
+    foreach ($prop in $props) {
+        $rel = $prop.Name
+        $esperado = [string]$prop.Value.sha256
+        $arqPath = Join-Path $pastaOrigem ($rel -replace '/', '\')
+        if (-not (Test-Path $arqPath)) {
+            throw "Falha de integridade: arquivo ausente no pacote extraido ($rel)."
+        }
+        $real = (Get-FileHash -Path $arqPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($real -ne $esperado.ToLowerInvariant()) {
+            throw "Falha de integridade SHA-256 em '$rel': esperado=$esperado real=$real"
+        }
+        $total++
+    }
+    if ($total -eq 0) {
+        throw "Pacote invalido: manifesto_release.json nao lista arquivos."
+    }
+    return @{ Manifesto = $man; TotalValidados = $total }
 }
 
-$cfg = $null
-if (Test-Path $ConfigPath) {
-    $cfg = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($cfg.pastas_atualizadas) { $PastasAlvo = @($cfg.pastas_atualizadas) }
+function Gravar-Journal($caminho, $dados) {
+    $dados | ConvertTo-Json -Depth 6 | Out-File -FilePath $caminho -Encoding utf8
 }
 
-$TempDir    = Join-Path $env:TEMP ("ciclo-update-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+Say "=== Atualizador Transacional CICLO Sirius 3.2.2 ===" Cyan
+
+$TempDir = Join-Path $env:TEMP ("ciclo-update-" + [guid]::NewGuid().ToString("N"))
 $StagingDir = Join-Path $Raiz '_staging_update'
-$BackupDir  = Join-Path $Raiz '_backup_update'
+$JournalPath = Join-Path $Raiz 'journal_transacao.json'
+$BackupDir = Join-Path $Raiz '_backup_update_3.2.2'
 $BackupFeito = $false
 $PastasMovidasParaBackup = @()
-$ArqsMovidosParaBackup   = @()
-
-New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
+$ArqsMovidosParaBackup = @()
+$PastasNoStaging = @()
+$ArqsNoStaging = @()
 
 try {
-    # ---- FASE 1: Download e validacao estrutural do ZIP
-    $ZipLocal = Join-Path $TempDir 'pacote.zip'
+    New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
+    $ZipLocal = Join-Path $TempDir 'release.zip'
+
+    # ---- FASE 1: Obter ZIP (com allowlist HTTPS) e validar manifesto SHA-256 (100% dos arquivos)
     if ($OrigemZip) {
-        if (-not (Test-Path $OrigemZip)) { throw "Arquivo ZIP nao encontrado: $OrigemZip" }
+        if (-not (Test-Path $OrigemZip)) {
+            throw "Arquivo ZIP informado nao existe: $OrigemZip"
+        }
         Copy-Item -Path $OrigemZip -Destination $ZipLocal -Force
-        Say "[1/5] Validando pacote local: $OrigemZip" Cyan
+        Say "[1/6] Usando pacote local: $OrigemZip" Cyan
     } else {
-        $Url = [string]$cfg.url_zip
-        if (-not $Url -or $Url -match 'SEU-USUARIO|SEU-REPOSITORIO') {
+        if (-not (Test-Path $ConfigPath)) {
+            throw "Arquivo config_atualizacao.json nao encontrado em $Raiz"
+        }
+        $Cfg = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $Url = [string]$Cfg.url_zip
+        if (-not $Url -or $Url -match 'SEU-USUARIO') {
             Say "ATENCAO: configure primeiro o link do GitHub em config_atualizacao.json." Yellow
             exit 2
         }
-        Say "[1/5] Baixando atualizacao de: $Url" Cyan
+        if (-not $Url.StartsWith($AllowlistPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "URL bloqueada pela allowlist HTTPS de seguranca (permitido apenas '$AllowlistPrefix...'): $Url"
+        }
+        Say "[1/6] Baixando atualizacao de: $Url" Cyan
         Invoke-WebRequest -Uri $Url -OutFile $ZipLocal -UseBasicParsing
     }
 
@@ -99,14 +134,17 @@ try {
     if (-not (Test-Path (Join-Path $OrigemConteudo 'engines'))) {
         throw "Pacote invalido: pasta 'engines/' ausente no ZIP."
     }
-    Say "Pacote validado: versao $($metaVersao.versao)" Green
 
-    # ---- FASE 2: Copiar arquivos novos para _staging_update limpa
-    Say "[2/5] Preparando staging (_staging_update)..." Cyan
+    $validMan = Validar-ManifestoSha256 $OrigemConteudo
+    $VersaoAlvo = [string]$metaVersao.versao
+    $BackupDir = Join-Path $Raiz ("_backup_update_" + $VersaoAlvo)
+    Say "Pacote validado: versao $VersaoAlvo ($($validMan.TotalValidados) arquivo(s) com SHA-256 conferido)" Green
+
+    # ---- FASE 2: Preparar staging limpo (_staging_update) apenas com arquivos do pacote validado
+    Say "[2/6] Preparando staging (_staging_update)..." Cyan
     if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $StagingDir | Out-Null
 
-    $PastasNoStaging = @()
     foreach ($pasta in $PastasAlvo) {
         $src = Join-Path $OrigemConteudo $pasta
         if (Test-Path $src) {
@@ -114,7 +152,6 @@ try {
             $PastasNoStaging += $pasta
         }
     }
-    $ArqsNoStaging = @()
     foreach ($arq in $ArquivosRaizAtualizaveis) {
         $srcArq = Join-Path $OrigemConteudo $arq
         if (Test-Path $srcArq) {
@@ -124,7 +161,7 @@ try {
     }
 
     # ---- FASE 3: Smoke test no staging (py_compile nos modulos Python)
-    Say "[3/5] Executando smoke test no staging..." Cyan
+    Say "[3/6] Executando smoke test no staging..." Cyan
     $pyExe = Achar-PythonReal
     if ($pyExe) {
         $pyFiles = @(Get-ChildItem -Path (Join-Path $StagingDir 'engines') -Filter '*.py' -Recurse -File -ErrorAction SilentlyContinue)
@@ -135,15 +172,25 @@ try {
                 throw "Smoke test falhou: erro de sintaxe Python (py_compile) no staging."
             }
         }
-        Say "Smoke test (py_compile em $($pyFiles.Count) arquivo(s)): PASSOU" Green
+        Say "Smoke test pre-promocao (py_compile em $($pyFiles.Count) arquivo(s)): PASSOU" Green
     } else {
         Say "Aviso: Python real nao encontrado no PATH; smoke test py_compile pulado." Yellow
     }
 
-    # ---- FASE 4: Backup atomico (_backup_update) e promocao do staging
-    Say "[4/5] Promovendo staging com backup de seguranca (_backup_update)..." Cyan
+    # ---- FASE 4: Persistir journal_transacao.json, mover para _backup_update_<versao> e promover staging
+    Say "[4/6] Gravando journal_transacao.json e promovendo staging com backup ($($BackupDir | Split-Path -Leaf))..." Cyan
     if (Test-Path $BackupDir) { Remove-Item -Path $BackupDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+
+    Gravar-Journal $JournalPath @{
+        versao_alvo = $VersaoAlvo
+        timestamp_utc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+        estado = "INICIADO"
+        backup_dir = $BackupDir
+        staging_dir = $StagingDir
+        pastas_alvo = $PastasNoStaging
+        arquivos_raiz = $ArqsNoStaging
+    }
     $BackupFeito = $true
 
     foreach ($pasta in $PastasNoStaging) {
@@ -161,6 +208,15 @@ try {
         }
     }
 
+    Gravar-Journal $JournalPath @{
+        versao_alvo = $VersaoAlvo
+        timestamp_utc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+        estado = "BACKUP_CONCLUIDO"
+        backup_dir = $BackupDir
+        pastas_backup = $PastasMovidasParaBackup
+        arquivos_backup = $ArqsMovidosParaBackup
+    }
+
     if ($SimularFalhaPromocao) {
         throw "Falha simulada durante a promocao para teste de rollback."
     }
@@ -172,13 +228,61 @@ try {
         Move-Item -Path (Join-Path $StagingDir $arq) -Destination (Join-Path $Raiz $arq) -Force
     }
 
-    # ---- FASE 5: Limpeza e confirmacao
-    Say "[5/5] Finalizando e limpando temporarios..." Cyan
-    if (Test-Path $BackupDir)  { Remove-Item -Path $BackupDir  -Recurse -Force }
-    if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force }
+    # Remove arquivos obsoletos dentro das pastas gerenciadas que nao constem no manifesto
+    $manifestoSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($prop in $validMan.Manifesto.arquivos.PSObject.Properties) {
+        [void]$manifestoSet.Add(($prop.Name -replace '/', '\'))
+    }
+    foreach ($pasta in $PastasNoStaging) {
+        $dirProm = Join-Path $Raiz $pasta
+        if (Test-Path $dirProm) {
+            $existentes = @(Get-ChildItem -Path $dirProm -Recurse -File -ErrorAction SilentlyContinue)
+            foreach ($f in $existentes) {
+                $relF = $f.FullName.Substring($Raiz.Length).TrimStart('\')
+                if ($relF -notlike '*\__pycache__\*' -and $relF -notlike '*\.cache_cvm\*' -and -not $manifestoSet.Contains($relF)) {
+                    Remove-Item -Path $f.FullName -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
+    }
+
+    # ---- FASE 5: Validacao pos-promocao (retendo backup ate passar)
+    Say "[5/6] Validando instalacao promovida (smoke test de importacao + check_specs.py)..." Cyan
+    if ($pyExe) {
+        if (Test-Path (Join-Path $Raiz 'engines\cli.py')) {
+            Push-Location $Raiz
+            try {
+                & $pyExe -c "import engines.cli, engines.memory_engine, engines.ui_server" 2>&1 | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Smoke test pos-promocao falhou na importacao dos motores."
+                }
+            } finally {
+                Pop-Location
+            }
+        }
+        $checkSpecs = Join-Path $Raiz 'tools\check_specs.py'
+        if (Test-Path $checkSpecs) {
+            Push-Location $Raiz
+            try {
+                & $pyExe $checkSpecs 2>&1 | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Validacao pos-promocao falhou: tools/check_specs.py retornou codigo $LASTEXITCODE."
+                }
+            } finally {
+                Pop-Location
+            }
+            Say "Pos-promocao (check_specs.py): PASSOU" Green
+        }
+    }
+
+    # ---- FASE 6: Commit (limpa backup, staging e journal)
+    Say "[6/6] Confirmando transacao e limpando temporarios..." Cyan
+    if (Test-Path $BackupDir)   { Remove-Item -Path $BackupDir   -Recurse -Force }
+    if (Test-Path $StagingDir)  { Remove-Item -Path $StagingDir  -Recurse -Force }
+    if (Test-Path $JournalPath) { Remove-Item -Path $JournalPath -Force }
 
     $dbs = @(Get-ChildItem -Path $Raiz -Filter '*.db' -File -ErrorAction SilentlyContinue)
-    Say "Concluido! Atualizado para versao $($metaVersao.versao)." Green
+    Say "Concluido! Atualizado para versao $VersaoAlvo." Green
     Say ("Pastas atualizadas: " + ($PastasNoStaging -join ', ')) Green
     if ($dbs.Count -gt 0) {
         Say ("Bancos locais preservados: " + (($dbs | ForEach-Object { $_.Name }) -join ', ')) Cyan
@@ -188,22 +292,48 @@ try {
     exit 0
 } catch {
     Say "PROBLEMA durante a atualizacao: $($_.Exception.Message)" Red
+    $errosRollback = @()
     if ($BackupFeito -and (Test-Path $BackupDir)) {
-        Say "Acionando ROLLBACK automatico a partir de _backup_update..." Yellow
+        Say "Acionando ROLLBACK automatico item a item a partir de $($BackupDir | Split-Path -Leaf)..." Yellow
         foreach ($pasta in $PastasNoStaging) {
-            $dst = Join-Path $Raiz $pasta
-            if (Test-Path $dst) { Remove-Item -Path $dst -Recurse -Force -ErrorAction SilentlyContinue }
+            try {
+                $dst = Join-Path $Raiz $pasta
+                if (Test-Path $dst) { Remove-Item -Path $dst -Recurse -Force }
+            } catch {
+                $errosRollback += "Falha ao limpar pasta promovida '$pasta': $($_.Exception.Message)"
+            }
+        }
+        foreach ($arq in $ArqsNoStaging) {
+            try {
+                $dstArq = Join-Path $Raiz $arq
+                if (Test-Path $dstArq) { Remove-Item -Path $dstArq -Force }
+            } catch {
+                $errosRollback += "Falha ao limpar arquivo promovido '$arq': $($_.Exception.Message)"
+            }
         }
         foreach ($pasta in $PastasMovidasParaBackup) {
-            $bkp = Join-Path $BackupDir $pasta
-            if (Test-Path $bkp) { Move-Item -Path $bkp -Destination (Join-Path $Raiz $pasta) -Force }
+            try {
+                $bkp = Join-Path $BackupDir $pasta
+                if (Test-Path $bkp) { Move-Item -Path $bkp -Destination (Join-Path $Raiz $pasta) -Force }
+            } catch {
+                $errosRollback += "Falha ao restaurar pasta '$pasta': $($_.Exception.Message)"
+            }
         }
         foreach ($arq in $ArqsMovidosParaBackup) {
-            $bkpArq = Join-Path $BackupDir $arq
-            if (Test-Path $bkpArq) { Move-Item -Path $bkpArq -Destination (Join-Path $Raiz $arq) -Force }
+            try {
+                $bkpArq = Join-Path $BackupDir $arq
+                if (Test-Path $bkpArq) { Move-Item -Path $bkpArq -Destination (Join-Path $Raiz $arq) -Force }
+            } catch {
+                $errosRollback += "Falha ao restaurar arquivo '$arq': $($_.Exception.Message)"
+            }
         }
-        Remove-Item -Path $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
-        Say "ROLLBACK concluido: instalacao anterior restaurada intacta." Yellow
+        if ($errosRollback.Count -eq 0) {
+            Remove-Item -Path $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path $JournalPath) { Remove-Item -Path $JournalPath -Force -ErrorAction SilentlyContinue }
+            Say "ROLLBACK concluido: instalacao anterior restaurada intacta." Yellow
+        } else {
+            Say ("ROLLBACK parcial com avisos: " + ($errosRollback -join '; ')) Red
+        }
     }
     if (Test-Path $StagingDir) { Remove-Item -Path $StagingDir -Recurse -Force -ErrorAction SilentlyContinue }
     exit 1

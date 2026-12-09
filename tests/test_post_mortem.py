@@ -53,16 +53,72 @@ class PostMortemTests(unittest.TestCase):
             self.assertEqual(pm_rep["post_mortem_id"], pm["post_mortem_id"])
             self.assertEqual(len(mem.listar_post_mortems("TEST3")), 1)
 
-            # Com forcar=True grava nova avaliação
+            # Mesmo com forcar=True na mesma data_avaliacao, índice UNIQUE(ficha_id, data_avaliacao) impede duplicação
             pm_forc = mem.avaliar_post_mortem(ticker="TEST3", serie_cotacoes=serie, forcar=True)
-            self.assertFalse(pm_forc["reutilizado"])
-            self.assertEqual(len(mem.listar_post_mortems("TEST3")), 2)
+            self.assertTrue(pm_forc["reutilizado"])
+            self.assertEqual(pm_forc["post_mortem_id"], pm["post_mortem_id"])
+            self.assertEqual(len(mem.listar_post_mortems("TEST3")), 1)
 
             # Tabela post_mortems é imutável no SQLite
             with self.assertRaises(sqlite3.IntegrityError):
                 mem.con.execute("UPDATE post_mortems SET desfecho='CONFIRMADA'")
             with self.assertRaises(sqlite3.IntegrityError):
                 mem.con.execute("DELETE FROM post_mortems")
+
+    def test_post_mortem_ficha_sem_preco_referencia_retorna_insuficiente(self):
+        with Memoria(":memory:") as mem:
+            f_sem_preco = self._ficha("2026-06-01", preco=10.0, data_verif="2027-03-31")
+            f_sem_preco["preco_referencia"]["valor"] = 0
+            mem.gravar_ficha(f_sem_preco, exigir_consistencia=False)
+
+            serie = [
+                {"data": "2026-07-01", "fechamento": 15.0},
+                {"data": "2026-08-01", "fechamento": 18.0},
+            ]
+            pm = mem.avaliar_post_mortem(ficha_id=1, serie_cotacoes=serie)
+            self.assertEqual(pm["estado"], "INSUFICIENTE")
+            self.assertEqual(pm["desfecho"], "INSUFICIENTE")
+            self.assertIn("sem preço de referência", pm["motivo"].lower())
+            self.assertIn("viés retrospectivo", pm["motivo"].lower())
+            self.assertIsNone(pm["realizado"])
+            self.assertIsNone(pm["post_mortem_id"])
+            self.assertEqual(len(mem.listar_post_mortems()), 0)
+
+    def test_post_mortem_idempotencia_concorrente_e_verificar_banco(self):
+        import concurrent.futures
+        from tools.verificar_banco import verificar_banco
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "conc.db")
+            with Memoria(db) as mem:
+                mem.gravar_ficha(self._ficha("2026-06-01", preco=10.0, data_verif="2027-03-31"))
+
+            serie = [
+                {"data": "2026-07-01", "fechamento": 11.0},
+                {"data": "2026-08-01", "fechamento": 12.0},
+            ]
+
+            def _rodar(_i):
+                with Memoria(db) as m:
+                    return m.avaliar_post_mortem(ficha_id=1, serie_cotacoes=serie, forcar=True)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                resultados = list(pool.map(_rodar, range(4)))
+
+            ids = {r["post_mortem_id"] for r in resultados}
+            self.assertEqual(len(ids), 1)
+            with Memoria(db) as mem:
+                self.assertEqual(len(mem.listar_post_mortems()), 1)
+
+            # Verificador somente leitura (tools/verificar_banco.py)
+            info = verificar_banco(db)
+            self.assertTrue(info["ok"])
+            self.assertTrue(info["somente_leitura"])
+            self.assertEqual(info["integrity_check"], ["ok"])
+            self.assertIn("idx_post_mortems_ficha_data", info["indices"])
+            self.assertEqual(info["contagens"]["fichas"], 1)
+            self.assertEqual(info["contagens"]["post_mortems"], 1)
+            self.assertEqual(info["fichas_adulteradas"], [])
 
     def test_post_mortem_desfechos_invalidada_inconclusiva_e_confirmada(self):
         with Memoria(":memory:") as mem:
@@ -84,9 +140,13 @@ class PostMortemTests(unittest.TestCase):
             pm_inc = mem.avaliar_post_mortem(ficha_id=1, serie_cotacoes=serie_alta)
             self.assertEqual(pm_inc["desfecho"], "INCONCLUSIVA")
 
-            # Registro explícito CONFIRMADA
+            # Registro explícito CONFIRMADA em data de avaliação distinta (respeitando UNIQUE(ficha_id, data_avaliacao))
+            serie_conf = [
+                {"data": "2026-06-01", "fechamento": 10.0},
+                {"data": "2026-10-10", "fechamento": 12.5},
+            ]
             pm_ok = mem.avaliar_post_mortem(
-                ficha_id=1, serie_cotacoes=serie_alta, desfecho_forcado="CONFIRMADA", motivo_desfecho="release 3T confirmou"
+                ficha_id=1, serie_cotacoes=serie_conf, desfecho_forcado="CONFIRMADA", motivo_desfecho="release 3T confirmou"
             )
             self.assertEqual(pm_ok["desfecho"], "CONFIRMADA")
 

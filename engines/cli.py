@@ -29,6 +29,11 @@ ESPECIALISTAS_CATALOGO: dict[str, tuple[str, str, str]] = {
 _BANCOS_TK = {"ITUB4", "ITUB3", "BBDC4", "BBDC3", "BBAS3", "SANB11", "BPAC11", "BBSE3", "CXSE3"}
 _VAREJO_TK = {"MGLU3", "LREN3", "RADL3", "BHIA3", "ASAI3", "AMER3", "PETZ3", "SOMA3"}
 _COMMODITIES_TK = {"PETR4", "PETR3", "VALE3", "SUZB3", "GGBR4", "CSNA3", "USIM5", "PRIO3", "CMIG4", "ELET3", "CPLE6"}
+_UNITS_NAO_FII = {"SANB11", "TAEE11", "KLBN11", "ALUP11", "BPAC11", "ENGI11", "SAPR11", "CPLE11", "EQTL11", "IGTI11"}
+_ETFS_11 = {
+    "BOVA11", "IVBB11", "SMAL11", "HASH11", "XFIX11", "BOVV11", "DIVO11",
+    "FIND11", "GOLD11", "IFIX11", "NASD11", "QBTC11", "SPXI11", "UTEC11",
+}
 
 
 def carregar_especialista(ticker: str | None, escolha: str = "auto") -> dict[str, Any]:
@@ -36,9 +41,7 @@ def carregar_especialista(ticker: str | None, escolha: str = "auto") -> dict[str
     tk = (ticker or "").strip().upper().removesuffix(".SA")
     slug = escolha.strip().lower() if escolha else "auto"
     if slug == "auto":
-        if tk.endswith("11") and tk not in {"SANB11", "BPAC11", "TAEE11", "KLBN11", "BOVA11", "IVVB11", "SMAL11"}:
-            slug = "fiis"
-        elif tk in {"BOVA11", "IVVB11", "SMAL11"} or tk.endswith(("34", "35", "39")):
+        if tk in _ETFS_11 or tk.endswith(("34", "35", "39")):
             slug = "etfs-bdrs"
         elif tk in _BANCOS_TK:
             slug = "bancos-seguradoras"
@@ -46,8 +49,24 @@ def carregar_especialista(ticker: str | None, escolha: str = "auto") -> dict[str
             slug = "varejo-consumo"
         elif tk in _COMMODITIES_TK:
             slug = "commodities-estatais"
+        elif tk.endswith("11") and tk not in _UNITS_NAO_FII and tk not in _ETFS_11:
+            slug = "fiis"
         else:
-            slug = "varejo-consumo"
+            slug = "especialista-nao-identificado"
+    if slug == "especialista-nao-identificado":
+        return {
+            "slug": "especialista-nao-identificado",
+            "titulo": "Especialista não identificado (modo neutro — escolha manualmente)",
+            "classe_auditoria": "neutro",
+            "arquivo": "",
+            "sha256": None,
+            "metricas_obrigatorias": [],
+            "metricas_proibidas": [],
+            "aviso": (
+                "Ativo não mapeado automaticamente; selecione o especialista setorial manualmente "
+                "ou prossiga em modo neutro sem viés setorial."
+            ),
+        }
     if slug not in ESPECIALISTAS_CATALOGO:
         raise CicloErro(f"especialista inválido: {escolha!r} (use auto ou {sorted(ESPECIALISTAS_CATALOGO)})")
 

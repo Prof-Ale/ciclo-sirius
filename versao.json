@@ -1,5 +1,5 @@
 {
-  "versao": "3.2.1",
+  "versao": "3.2.2",
   "data": "2026-12-08",
-  "notas": "CICLO Sirius 3.2.1: consolidação de auditoria (P1/P2/P3) — Pós-Mortem idempotente e sem viés intradiário, proteção CSRF 403, pré-checagem honesta, atualizador transacional com rollback, especialista setorial integrado ao pipeline, versão única e glossário interativo."
+  "notas": "CICLO Sirius 3.2.2: consolidação Gates A e D — Pós-Mortem sem fallback retrospectivo (estado INSUFICIENTE) e índice UNIQUE(ficha_id, data_avaliacao), verificador read-only de banco (tools/verificar_banco.py), classificação honesta de especialistas (sem viés de varejo e sem confundir Units/ETFs com FIIs), CSRF com token criptográfico por sessão (X-CICLO-Token), Salvar no Histórico e Termômetro Semanal B3."
 }

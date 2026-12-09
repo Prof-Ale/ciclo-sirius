@@ -3,7 +3,7 @@ setlocal EnableDelayedExpansion
 chcp 65001 >nul
 set PYTHONUTF8=1
 cd /d "%~dp0"
-title Painel CICLO Sirius 3.2.1
+title Painel CICLO Sirius 3.2.2
 
 set "CICLO_PYTHON="
 for %%P in (
@@ -29,6 +29,6 @@ if not defined CICLO_PYTHON (
     exit /b 1
 )
 
-echo Iniciando Painel Local do CICLO Sirius 3.2.1 em http://127.0.0.1:8765 ...
+echo Iniciando Painel Local do CICLO Sirius 3.2.2 em http://127.0.0.1:8765 ...
 "%CICLO_PYTHON%" -m engines.ui_server
 pause
