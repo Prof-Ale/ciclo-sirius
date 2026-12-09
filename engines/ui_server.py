@@ -461,7 +461,14 @@ function esc(s) {
 }
 
 function escJsonStr(s) {
-  return '"' + String(s ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\t/g, "\\t") + '"';
+  const BS = String.fromCharCode(92);
+  const QT = String.fromCharCode(34);
+  return QT + String(s ?? "")
+    .split(BS).join(BS + BS)
+    .split(QT).join(BS + QT)
+    .split(String.fromCharCode(13)).join(BS + "r")
+    .split(String.fromCharCode(10)).join(BS + "n")
+    .split(String.fromCharCode(9)).join(BS + "t") + QT;
 }
 
 function serializarPayloadPlano(obj) {
